@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>404 · Не знайдено</title>
+  <!-- GitHub Pages віддає цю сторінку з будь-якої глибини, тому шляхи абсолютні від кореня домену -->
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    .term { margin: 12vh auto 0; width: min(640px, 100%); background: #090c11; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px #000a; }
+    .bar { display: flex; gap: 6px; padding: 10px 14px; background: #10141c; border-bottom: 1px solid var(--line); }
+    .bar i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+    .bar i:nth-child(1) { background: #ff5f57; } .bar i:nth-child(2) { background: #febc2e; } .bar i:nth-child(3) { background: #28c840; }
+    pre { margin: 0; padding: 18px 20px 22px; font: 14px/1.65 var(--mono); white-space: pre-wrap; word-break: break-word; }
+    .p { color: var(--green); } .r { color: var(--red); } .d { color: var(--muted); }
+    .actions { text-align: center; margin: 28px 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="term" role="img" aria-label="Сторінку не знайдено">
+      <div class="bar"><i></i><i></i><i></i></div>
+<pre><span class="p">oncall@laptop:~$</span> curl -I <span id="u"></span>
+HTTP/2 <span class="r">404</span>
+server: github-pages
+
+<span class="p">oncall@laptop:~$</span> kubectl get page <span id="n"></span>
+<span class="r">Error from server (NotFound): pages "<span id="n2"></span>" not found</span>
+
+<span class="d"># Не 502, і на тому дякуємо. Схоже, такої сторінки просто немає.</span></pre>
+    </div>
+    <div class="actions"><a class="btn btn-primary" href="/">На головну</a></div>
+  </div>
+  <script>
+    const p = location.pathname, name = p.split('/').filter(Boolean).pop() || 'index';
+    document.getElementById('u').textContent = location.host + p;
+    document.getElementById('n').textContent = name;
+    document.getElementById('n2').textContent = name;
+  </script>
+</body>
+</html>

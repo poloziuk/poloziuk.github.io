@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Debug Challenge</title>
+  <meta name="description" content="Інтерактивний тренажер з troubleshooting: знайди, що зламалось у продакшені.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <a class="brand-link" href="./" title="До всіх сценаріїв"><span class="logo" aria-hidden="true">◉</span> Debug Challenge</a>
+      <span class="scenario-title" id="scenarioTitle"></span>
+    </div>
+    <div class="stats">
+      <span class="stat" title="Час розслідування"><span class="stat-label">час</span> <b id="timer">00:00</b></span>
+      <span class="stat" title="Виконано команд"><span class="stat-label">команд</span> <b id="cmdCount">0</b></span>
+      <button class="btn btn-ghost" id="hintBtn" type="button">Підказка <span id="hintLeft"></span></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col col-left">
+      <div class="card alert-card" id="alertCard">
+        <div class="alert-head">
+          <span class="pulse" aria-hidden="true"></span>
+          <span class="alert-state" id="alertState">FIRING</span>
+          <span class="clock" id="simClock">18:48:00</span>
+        </div>
+        <div class="alert-title" id="alertTitle"></div>
+        <div class="alert-source" id="alertSource"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Частка 5xx, shop.example.com</div>
+        <svg class="chart" id="chart" viewBox="0 0 300 110" preserveAspectRatio="none" role="img" aria-label="Графік частки помилок 5xx"></svg>
+        <div class="chart-legend"><span id="errRate">—</span><span class="dim">останні 30 хв · пунктир = деплой v2.14.0</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Шлях запиту <span class="dim">· клік підставляє команду в термінал</span></div>
+        <div class="arch" id="arch"></div>
+      </div>
+    </section>
+
+    <section class="col col-main">
+      <div class="terminal" id="terminal">
+        <div class="term-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="term-title">oncall@laptop — prod-eu-1 / shop</span>
+        </div>
+        <div class="term-out" id="termOut" aria-live="polite"></div>
+        <form class="term-in" id="termForm" autocomplete="off">
+          <label class="prompt" for="termInput" id="prompt"></label>
+          <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Команда" placeholder="впиши команду, напр. kubectl get pods, або help">
+          <span class="type-here" id="typeHere" aria-hidden="true">⌨ друкуй тут</span>
+        </form>
+      </div>
+    </section>
+
+    <section class="col col-right">
+      <div class="card">
+        <div class="card-title">Знахідки <span class="dim" id="clueCount"></span></div>
+        <ul class="clues" id="clues"><li class="empty">Поки що нічого. Досліджуй систему, і важливі факти з’являтимуться тут.</li></ul>
+      </div>
+
+      <div class="card" id="diagCard">
+        <div class="card-title" id="diagQuestion"></div>
+        <form id="diagForm" class="diag"></form>
+        <div class="diag-feedback" id="diagFeedback" hidden></div>
+      </div>
+
+      <div class="card status-card" id="statusCard">
+        <div class="status-row"><span class="check" id="chkDiag">○</span> Знайти першопричину</div>
+        <div class="status-row"><span class="check" id="chkFix">○</span> Повернути сайт до життя</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="overlay" id="briefing" role="dialog" aria-modal="true" aria-labelledby="briefTitle">
+    <div class="modal">
+      <div class="modal-alert"><span class="pulse"></span> <span id="briefAlert"></span></div>
+      <h1 id="briefTitle"></h1>
+      <div class="tags" id="briefTags"></div>
+      <div class="story" id="briefStory"></div>
+      <div class="howto">
+        <div class="howto-title">Як грати</div>
+        <ol>
+          <li><b>Друкуй команди самостійно</b>, як у справжньому терміналі: <code>kubectl get pods</code>, <code>kubectl logs …</code>, <code>curl …</code>. Не знаєш, з чого почати? Набери <code>help</code>.</li>
+          <li><b>Клік на блок схеми</b> ліворуч лише підставляє підказану команду. Її можна змінити або одразу натиснути Enter.</li>
+          <li>Коли знайдеш причину, <b>обери діагноз</b> праворуч і <b>полагодь систему командою</b> в терміналі.</li>
+        </ol>
+      </div>
+      <button class="btn btn-primary" id="startBtn" type="button">Почати розслідування</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="finish" role="dialog" aria-modal="true" aria-labelledby="finishTitle" hidden>
+    <div class="modal modal-wide">
+      <div class="resolved">RESOLVED</div>
+      <h1 id="finishTitle">Інцидент закрито</h1>
+      <div class="score" id="score"></div>
+      <div class="pm" id="postmortem"></div>
+      <div class="modal-actions">
+        <a class="btn btn-ghost" href="./">Інші сценарії</a>
+        <button class="btn btn-ghost" id="closeFinish" type="button">Повернутись у термінал</button>
+        <button class="btn btn-primary" id="restartBtn" type="button">Пройти ще раз</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/scenarios/502-friday.js"></script>
+  <script src="js/engine.js"></script>
+</body>
+</html>

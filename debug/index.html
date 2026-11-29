@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Debug Challenge</title>
+  <meta name="description" content="Інтерактивний тренажер з troubleshooting: зламаний продакшен, справжній термінал, знайди першопричину.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a class="nav-home" href="../"><img src="../assets/favicon.svg" alt=""> <span class="crumb-home">Головна</span><span class="crumb">Debug Challenge</span></a>
+    </nav>
+
+    <header class="hero">
+      <div class="eyebrow">on-call simulator</div>
+      <h1>Продакшен <em>впав</em>.<br>Ти на чергуванні.</h1>
+      <p class="lead">Кожен сценарій — реалістичний інцидент: алерт, графіки, хибні сліди й термінал, у якому друкуєш справжні команди. Знайди першопричину і полагодь систему.</p>
+    </header>
+
+    <section class="section">
+      <div class="steps">
+        <div class="step"><h3>Досліджуй</h3><p>Друкуй <code>kubectl</code>, <code>curl</code>, читай логи й метрики, як у справжньому інциденті.</p></div>
+        <div class="step"><h3>Діагностуй</h3><p>Факти, які ти знайшов, збираються самі. Відкинь хибні сліди і назви першопричину.</p></div>
+        <div class="step"><h3>Лагодь</h3><p>Виправ систему командою, а потім прочитай постмортем: чому так сталося і як цьому запобігти.</p></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Сценарії</h2><span>1 доступний</span></div>
+      <div class="grid">
+        <a class="tile" href="play.html?s=502-friday">
+          <div class="tile-top"><span class="tile-icon">🔥</span><span class="badge lvl-2">середній</span></div>
+          <h3>502 у п’ятницю ввечері</h3>
+          <p>Команда викотила реліз і пішла на вихідні. Магазин віддає 502 майже на кожен запит, а всі поди зелені.</p>
+          <div class="tile-foot"><span class="badge">Kubernetes</span><span class="badge">Ingress</span><span class="badge">~10 хв</span></div>
+        </a>
+        <div class="tile soon">
+          <div class="tile-top"><span class="tile-icon">💾</span><span class="badge">незабаром</span></div>
+          <h3>Диск заповнений о 3-й ночі</h3>
+          <p>Сервер перестав приймати запити. <code>df</code> показує 100%, а великих файлів ніде не видно.</p>
+          <div class="tile-foot"><span class="badge">Linux</span></div>
+        </div>
+        <div class="tile soon">
+          <div class="tile-top"><span class="tile-icon">🧭</span><span class="badge">незабаром</span></div>
+          <h3>DNS, який бреше</h3>
+          <p>У половини користувачів сайт відкривається, у решти — ні. Ніхто нічого не змінював. Нібито.</p>
+          <div class="tile-foot"><span class="badge">Networking</span><span class="badge">DNS</span></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <a href="../">← На головну</a>
+      <span>Ідея сценарію чи знайшов баг? </span>
+    </footer>
+  </div>
+</body>
+</html>
