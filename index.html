@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Проєкти</title>
   <meta name="description" content="Невеликі проєкти, зокрема тренажер з дебагінгу продакшен-інцидентів.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -21,7 +22,7 @@
     </header>
 
     <section class="section" id="projects">
-      <div class="section-head"><h2>Проєкти</h2><span>1 live · 1 в роботі</span></div>
+      <div class="section-head"><h2>Проєкти</h2><span>2 live · 1 в роботі</span></div>
       <div class="grid">
         <a class="tile featured" href="debug/">
           <div class="tile-top">
@@ -32,6 +33,16 @@
           <p>Тобі дають зламаний продакшен, термінал і графіки. Знайди першопричину і поверни систему до життя. Реалістичні інциденти з Kubernetes, мереж і Linux.</p>
           <div class="tile-foot"><span class="badge">Kubernetes</span><span class="badge">SRE</span><span class="badge">Troubleshooting</span></div>
           <span class="go">Спробувати →</span>
+        </a>
+
+        <a class="tile" href="cka/">
+          <div class="tile-top">
+            <span class="tile-icon">☸</span>
+            <span class="badge live">live</span>
+          </div>
+          <h3>CKA Practice</h3>
+          <p>П’ять практичних завдань для підготовки до CKA: kubectl, YAML і зламана нода в симуляторі термінала.</p>
+          <div class="tile-foot"><span class="badge">Kubernetes</span><span class="badge">CKA</span></div>
         </a>
 
         <div class="tile soon">

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Debug Challenge</title>
   <meta name="description" content="Інтерактивний тренажер з troubleshooting: знайди, що зламалось у продакшені.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
@@ -88,7 +89,7 @@
       <div class="howto">
         <div class="howto-title">Як грати</div>
         <ol>
-          <li><b>Друкуй команди самостійно</b>, як у справжньому терміналі: <code>kubectl get pods</code>, <code>kubectl logs …</code>, <code>curl …</code>. Не знаєш, з чого почати? Набери <code>help</code>.</li>
+          <li><b>Друкуй команди самостійно</b>: <code>kubectl get pods</code>, <code>kubectl logs …</code>, <code>curl …</code>. Не знаєш, з чого почати? Набери <code>help</code>.</li>
           <li><b>Клік на блок схеми</b> ліворуч лише підставляє підказану команду. Її можна змінити або одразу натиснути Enter.</li>
           <li>Коли знайдеш причину, <b>обери діагноз</b> праворуч і <b>полагодь систему командою</b> в терміналі.</li>
         </ol>

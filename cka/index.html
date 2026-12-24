@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>CKA Practice</title>
+  <meta name="description" content="Практичні завдання для підготовки до CKA у симуляторі термінала.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap" id="intro">
+    <nav class="nav">
+      <a class="nav-home" href="../"><img src="../assets/favicon.svg" alt=""> <span class="crumb-home">Головна</span><span class="crumb">CKA Practice</span></a>
+    </nav>
+    <header class="hero">
+      <h1>Підготовка до <em>CKA</em></h1>
+      <p class="lead">П’ять практичних завдань, по одному на кожен розділ іспиту. Працюєш у терміналі: ssh на потрібний хост, kubectl, YAML у редакторі. Зараховується результат, а не конкретна команда.</p>
+      <div class="modes">
+        <button class="btn btn-primary" id="goTrain" type="button">Тренування</button>
+        <button class="btn" id="goExam" type="button">Іспит</button>
+      </div>
+    </header>
+    <section class="section">
+      <div class="section-head"><h2>Завдання</h2></div>
+      <ul class="plan">
+        <li><b>30%</b> Нода випала з кластера <span>Troubleshooting</span></li>
+        <li><b>25%</b> Доступ для бота звітів <span>Cluster Architecture</span></li>
+        <li><b>20%</b> Закрий базу від зайвих <span>Services &amp; Networking</span></li>
+        <li><b>15%</b> Оновлення, що застрягло <span>Workloads &amp; Scheduling</span></li>
+        <li><b>10%</b> Том для журналу <span>Storage</span></li>
+      </ul>
+    </section>
+    <p class="fine">У тренуванні є підказки, перевірка й розв’язки. В «Іспиті» вони відкриються після завершення. Це спрощений симулятор: частини команд у ньому немає. Завдання власні, складені за публічним списком тем, і не повторюють питань з іспиту. Сайт не пов’язаний із CNCF чи Linux Foundation.</p>
+    <footer class="footer"><a href="../">← На головну</a><a href="https://kubernetes.io/docs/" target="_blank" rel="noopener noreferrer">Документація Kubernetes</a></footer>
+  </div>
+
+  <div class="lab" id="lab" hidden>
+    <header class="top">
+      <a class="nav-home" href="./"><img src="../assets/favicon.svg" alt=""> CKA Practice</a>
+      <span class="meta" id="mode"></span>
+      <span id="time">00:00</span>
+      <button class="btn" id="bFinish" type="button">Завершити</button>
+    </header>
+    <main class="panes">
+      <section class="brief">
+        <div class="tabs" id="tabs"></div>
+        <div class="meta" id="tDomain"></div>
+        <h1 id="tTitle"></h1>
+        <div class="host" id="tHost"></div>
+        <div id="tText"></div>
+        <div class="tools" id="tools">
+          <button class="btn btn-primary" id="bCheck" type="button">Перевірити</button>
+          <button class="btn" id="bHint" type="button">Підказка</button>
+          <button class="btn" id="bSol" type="button">Розв’язок</button>
+          <button class="btn" id="bReset" type="button">Почати завдання заново</button>
+        </div>
+        <ul class="checks" id="checks" aria-live="polite"></ul>
+        <div class="hint" id="hint"></div>
+        <div class="sol" id="sol"><div id="solWhy"></div><pre id="solCode"></pre></div>
+      </section>
+      <section class="term">
+        <div class="out" id="out" aria-live="polite"></div>
+        <form class="in" id="form" autocomplete="off">
+          <label for="cmd" id="prompt"></label>
+          <input id="cmd" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="впиши команду або help">
+        </form>
+        <div class="editor" id="editor" hidden>
+          <div class="ed-bar"><span id="edTitle"></span><button class="btn" id="edCancel" type="button">Скасувати (Esc)</button><button class="btn btn-primary" id="edSave" type="button">Зберегти (Ctrl+S)</button></div>
+          <div class="ed-err" id="edErr" role="alert" hidden></div>
+          <textarea id="edText" spellcheck="false" autocapitalize="off" aria-label="Редактор файлу"></textarea>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="over" id="result" role="dialog" aria-modal="true" aria-labelledby="resTitle" hidden>
+    <div class="box">
+      <h2 id="resTitle">Результат</h2>
+      <div class="big" id="resScore"></div>
+      <div class="meta" id="resTime"></div>
+      <ul class="checks" id="resRows"></ul>
+      <div class="modes">
+        <button class="btn btn-primary" id="resReview" type="button">Переглянути розв’язки</button>
+        <button class="btn" id="resAgain" type="button">Почати знову</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/yaml.js"></script>
+  <script src="js/kube.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

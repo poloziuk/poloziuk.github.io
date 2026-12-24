@@ -26,7 +26,7 @@
     print([
       '{d}Підключено до кластера prod-eu-1 (namespace: shop).{/}',
       '',
-      '{b}Це справжній термінал: друкуй команди самостійно і натискай Enter.{/}',
+      '{b}Це симулятор термінала: друкуй команди самостійно і натискай Enter.{/}',
       '  Наприклад: {c}kubectl get pods{/}   ·   {c}curl -I https://shop.example.com{/}',
       '  Набери {c}help{/}, щоб побачити все, що підтримує симулятор.',
       '  {d}Tab — автодоповнення назв подів, ↑/↓ — попередні команди.{/}',
@@ -69,7 +69,7 @@
 
     const wasBroken = SC.isBroken(state);
     const res = SC.run(cmd, state);
-    if (!res) { print(`{r}${esc(cmd.split(' ')[0])}: command not found{/}`); return; }
+    if (!res) { print(`{r}${(cmd.split(' ')[0])}: command not found{/}`); return; }
     print(res.out);
     if (res.clue) addClue(res.clue);
     if (res.changed) {
