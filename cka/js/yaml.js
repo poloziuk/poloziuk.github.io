@@ -171,6 +171,8 @@
 
   function dump(v, ind = 0) {
     const pad = ' '.repeat(ind);
+    const multi = (x) => typeof x === 'string' && x.trim().includes('\n');
+    const lines = (x) => `|${x.endsWith('\n') ? '' : '-'}\n${x.replace(/\n$/, '').split('\n').map((l) => (l ? `${pad}  ${l}` : '')).join('\n')}`;
     const empty = (x) => x && typeof x === 'object' && !Object.keys(x).length;
     const nested = (x) => x && typeof x === 'object' && Object.keys(x).length;
     if (Array.isArray(v)) {
@@ -178,7 +180,7 @@
     }
     return Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => {
       if (nested(x)) return `${pad}${k}:\n${dump(x, Array.isArray(x) ? ind : ind + 2)}`;
-      return `${pad}${k}: ${empty(x) ? (Array.isArray(x) ? '[]' : '{}') : str(x)}`;
+      return `${pad}${k}: ${multi(x) ? lines(x) : empty(x) ? (Array.isArray(x) ? '[]' : '{}') : str(x)}`;
     }).join('\n');
   }
 

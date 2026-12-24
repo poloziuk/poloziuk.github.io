@@ -17,7 +17,7 @@
     </nav>
     <header class="hero">
       <h1>Підготовка до <em>CKA</em></h1>
-      <p class="lead">П’ять практичних завдань, по одному на кожен розділ іспиту. Працюєш у терміналі: ssh на потрібний хост, kubectl, YAML у редакторі. Зараховується результат, а не конкретна команда.</p>
+      <p class="lead">Десять практичних завдань з усіх п’яти розділів іспиту. Працюєш у терміналі: ssh на потрібний хост, kubectl, helm, kubeadm, YAML у редакторі. Зараховується результат, а не конкретна команда.</p>
       <div class="modes">
         <button class="btn btn-primary" id="goTrain" type="button">Тренування</button>
         <button class="btn" id="goExam" type="button">Іспит</button>
@@ -26,9 +26,14 @@
     <section class="section">
       <div class="section-head"><h2>Завдання</h2></div>
       <ul class="plan">
-        <li><b>30%</b> Нода випала з кластера <span>Troubleshooting</span></li>
-        <li><b>25%</b> Доступ для бота звітів <span>Cluster Architecture</span></li>
-        <li><b>20%</b> Закрий базу від зайвих <span>Services &amp; Networking</span></li>
+        <li><b>15%</b> Нода випала з кластера <span>Troubleshooting</span></li>
+        <li><b>15%</b> Сервіси загубили імена <span>Troubleshooting</span></li>
+        <li><b>6%</b> Доступ для бота звітів <span>Cluster Architecture</span></li>
+        <li><b>7%</b> Оновлення control plane <span>Cluster Architecture</span></li>
+        <li><b>6%</b> Застосунок через Helm <span>Cluster Architecture</span></li>
+        <li><b>6%</b> Одна база, інше середовище <span>Cluster Architecture</span></li>
+        <li><b>10%</b> Закрий базу від зайвих <span>Services &amp; Networking</span></li>
+        <li><b>10%</b> Вхід через Gateway API <span>Services &amp; Networking</span></li>
         <li><b>15%</b> Оновлення, що застрягло <span>Workloads &amp; Scheduling</span></li>
         <li><b>10%</b> Том для журналу <span>Storage</span></li>
       </ul>
@@ -91,6 +96,7 @@
 
   <script src="js/yaml.js"></script>
   <script src="js/kube.js"></script>
+  <script src="js/addons.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/app.js"></script>
 </body>

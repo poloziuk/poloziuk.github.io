@@ -180,6 +180,9 @@
     window.scrollTo(0, 0);
   }
 
+  // Прогрес живе лише у вкладці, тож питаємо, перш ніж закрити її посеред іспиту.
+  window.addEventListener('beforeunload', (e) => { if (run?.exam && !run.finished) e.preventDefault(); });
+
   // ---------- події ----------
   $('goTrain').onclick = () => start(false);
   $('goExam').onclick = () => start(true);
