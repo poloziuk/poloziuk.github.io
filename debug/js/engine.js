@@ -9,6 +9,7 @@
 
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   // {r}..{/} {y} {g} {c} {d} {b} → span
+  const promptText = () => (typeof SC.prompt === 'function' ? SC.prompt(state) : SC.prompt);
   const fmt = (t) => esc(t).replace(/\{([rygcdb])\}/g, '<span class="t-$1">').replace(/\{\/\}/g, '</span>');
 
   function reset() {
@@ -23,13 +24,14 @@
     renderHints();
     refresh();
     $('terminal').classList.add('fresh');
+    $('prompt').textContent = promptText();
     print([
-      '{d}Підключено до кластера prod-eu-1 (namespace: shop).{/}',
+      `{d}${SC.intro.connected}{/}`,
       '',
       '{b}Це симулятор термінала: друкуй команди самостійно і натискай Enter.{/}',
-      '  Наприклад: {c}kubectl get pods{/}   ·   {c}curl -I https://shop.example.com{/}',
+      `  Наприклад: ${SC.intro.examples.map((x) => `{c}${x}{/}`).join('   ·   ')}`,
       '  Набери {c}help{/}, щоб побачити все, що підтримує симулятор.',
-      '  {d}Tab — автодоповнення назв подів, ↑/↓ — попередні команди.{/}',
+      '  {d}Tab: автодоповнення, ↑/↓: попередні команди.{/}',
     ].join('\n'));
   }
 
@@ -45,7 +47,31 @@
   }
 
   function echo(cmd) {
-    print(`{g}${SC.prompt}{/} ${cmd}`, 'echo');
+    print(`{g}${promptText()}{/} ${cmd}`, 'echo');
+  }
+
+  /* Фільтри після «|» для сценаріїв, які це дозволяють (SC.pipes). Кольорова розмітка на пошук не впливає. */
+  function applyPipes(text, segs) {
+    const bare = (l) => l.replace(/\{[rygcdb/]\}/g, '');
+    let lines = text.split('\n');
+    for (const seg of segs) {
+      const [cmd, ...a] = seg.split(/\s+/);
+      const n = Number((seg.match(/-n?\s*(\d+)/) || [])[1] || 10);
+      if (cmd === 'head') lines = lines.slice(0, n);
+      else if (cmd === 'tail') lines = lines.slice(-n);
+      else if (cmd === 'wc') lines = [String(lines.length)];
+      else if (cmd === 'less' || cmd === 'more' || cmd === 'cat') continue;
+      else if (cmd === 'sort') {
+        const size = (l) => { const m = bare(l).trim().match(/^([\d.]+)([KMGT]?)/); return m ? Number(m[1]) * { '': 1, K: 1e3, M: 1e6, G: 1e9, T: 1e12 }[m[2]] : -1; };
+        lines = [...lines].sort((x, y) => (a.join('').includes('h') || a.join('').includes('n') ? size(x) - size(y) : bare(x).localeCompare(bare(y))));
+        if (/r/.test(a.join(''))) lines.reverse();
+      } else if (cmd === 'grep') {
+        const flags = a.filter((x) => x.startsWith('-')).join(''), pat = (a.find((x) => !x.startsWith('-')) || '').replace(/^["']|["']$/g, '');
+        const has = (l) => pat.split(/\\?\|/).some((p) => (flags.includes('i') ? bare(l).toLowerCase().includes(p.toLowerCase()) : bare(l).includes(p)));
+        lines = lines.filter((l) => has(l) !== flags.includes('v'));
+      } else return `{r}${cmd}: у симуляторі після | працюють grep, head, tail, sort, wc{/}`;
+    }
+    return lines.join('\n');
   }
 
   function exec(raw) {
@@ -62,23 +88,28 @@
     if (cmd === 'help' || cmd === 'kubectl help' || cmd === '?') { print(SC.help); return; }
     if (cmd === 'history') { print(game.history.map((h, i) => `  ${String(i + 1).padStart(3)}  ${h}`).join('\n')); return; }
     if (cmd === 'hint') { showHint(); return; }
-    if (/^(whoami)$/.test(cmd)) { print('oncall'); return; }
-    if (/^(ls|pwd|cd)\b/.test(cmd)) { print('{d}Це твій ноутбук, тут нічого цікавого. Проблема в кластері: спробуй kubectl.{/}'); return; }
-    if (/^(ssh|sudo)\b/.test(cmd)) { print('{d}Прямого доступу до нод немає. Працюй через kubectl.{/}'); return; }
-    if (/^(rm|shutdown|reboot)\b/.test(cmd)) { print('{y}Гарна спроба 🙂{/}'); return; }
-
     const wasBroken = SC.isBroken(state);
-    const res = SC.run(cmd, state);
-    if (!res) { print(`{r}${(cmd.split(' ')[0])}: command not found{/}`); return; }
-    print(res.out);
+    const [first, ...segs] = SC.pipes ? cmd.split(/\s+\|\s+/) : [cmd];
+    const res = SC.run(first, state);
+    if (!res) {
+      if (/^(whoami)$/.test(cmd)) print('oncall');
+      else if (/^(ls|pwd|cd)\b/.test(cmd)) print(`{d}${SC.intro.noFiles}{/}`);
+      else if (/^(ssh|sudo)\b/.test(cmd)) print(`{d}${SC.intro.noSsh}{/}`);
+      else if (/^(rm|shutdown|reboot)\b/.test(cmd)) print('{y}Гарна спроба 🙂{/}');
+      else print(`{r}${(cmd.split(' ')[0])}: command not found{/}`);
+      return;
+    }
+    const text = segs.length ? applyPipes(res.out, segs) : res.out;
+    if (text) print(text);
+    $('prompt').textContent = promptText();
     if (res.clue) addClue(res.clue);
     if (res.changed) {
       refresh();
       if (wasBroken && !SC.isBroken(state)) {
-        print('{g}✔ Частка 5xx падає. Ingress знову отримує відповіді від api.{/}');
+        print(`{g}✔ ${SC.messages.fixed}{/}`);
         if (!game.diagnosed) print('{d}Тепер зафіксуй першопричину в панелі праворуч.{/}');
       } else if (!wasBroken && SC.isBroken(state)) {
-        print('{r}✘ Сайт знову віддає 502.{/}');
+        print(`{r}✘ ${SC.messages.broken}{/}`);
       }
       checkFinish();
     }
@@ -103,7 +134,6 @@
 
   function bindTerminal() {
     const input = $('termInput');
-    $('prompt').textContent = SC.prompt;
     $('termForm').addEventListener('submit', (e) => {
       e.preventDefault();
       exec(input.value);
@@ -228,8 +258,7 @@
   }
 
   function seedSeries() {
-    // 30 точок по хвилині: до деплою ~0.3%, після — ~97%
-    return Array.from({ length: 30 }, (_, i) => (i < 24 ? 0.1 + Math.random() * 0.5 : i === 24 ? 41 : 95 + Math.random() * 4));
+    return Array.from({ length: 30 }, (_, i) => SC.chart.seed(i));
   }
 
   function renderChart() {
@@ -239,7 +268,7 @@
     const x = (i) => (i / (s.length - 1)) * W;
     const y = (v) => H - pad - (v / 100) * (H - pad * 2);
     const line = s.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    const deployIdx = 24 - (game.shift || 0);
+    const deployIdx = SC.chart.marker - (game.shift || 0);
     svg.innerHTML = `
       <line class="grid" x1="0" x2="${W}" y1="${y(50)}" y2="${y(50)}"/>
       <line class="grid" x1="0" x2="${W}" y1="${y(100)}" y2="${y(100)}"/>
@@ -247,13 +276,12 @@
       <polygon class="area ${SC.isBroken(state) ? 'bad' : 'ok'}" points="0,${H} ${line} ${W},${H}"/>
       <polyline class="line ${SC.isBroken(state) ? 'bad' : 'ok'}" points="${line}"/>`;
     const last = s[s.length - 1];
-    $('errRate').innerHTML = `<b class="${last > 5 ? 't-r' : 't-g'}">${last.toFixed(1)}%</b>`;
+    $('errRate').innerHTML = `<b class="${last > SC.chart.limit ? 't-r' : 't-g'}">${last.toFixed(1)}%</b>`;
   }
 
   function tick() {
     // нова точка кожні 3 секунди реального часу (стискаємо час)
-    const broken = SC.isBroken(state);
-    game.series.push(broken ? 95 + Math.random() * 4.5 : Math.random() * 0.4);
+    game.series.push(SC.chart.next(state, game.series[game.series.length - 1]));
     game.series.shift();
     game.shift = (game.shift || 0) + 1;
     renderChart();
@@ -291,8 +319,7 @@
     const sec = Math.floor((Date.now() - startedAt) / 1000);
     const pm = SC.postmortem(state);
     let pts = 1000 - game.hints * 150 - game.wrong * 100 - Math.max(0, sec - 300);
-    if (state.fixKind === 'rollback') pts -= 50;
-    if (state.fixKind === 'env') pts -= 100;
+    pts -= (SC.penalty?.[state.fixKind] || 0) + (state.extraPenalty || 0);
     pts = Math.max(100, pts);
     const stars = pts >= 850 ? 3 : pts >= 550 ? 2 : 1;
     const keyFound = SC.keyClues.filter((k) => game.clues.has(k)).length;
@@ -329,6 +356,13 @@
   function init() {
     document.title = `${SC.title} · Debug Challenge`;
     $('scenarioTitle').textContent = SC.title;
+    $('chartTitle').textContent = SC.chart.title;
+    $('chart').setAttribute('aria-label', `Графік: ${SC.chart.title}`);
+    $('chartLegend').textContent = SC.chart.legend;
+    $('termTitle').textContent = SC.termTitle;
+    $('termInput').placeholder = `впиши команду, напр. ${SC.intro.examples[0]}, або help`;
+    $('howExamples').innerHTML = SC.intro.examples.map((x) => `<code>${esc(x)}</code>`).join(', ');
+    $('fixLabel').textContent = SC.messages.goal;
     $('alertTitle').textContent = SC.briefing.alert;
     $('alertSource').textContent = SC.briefing.source;
     $('briefAlert').textContent = SC.briefing.alert;

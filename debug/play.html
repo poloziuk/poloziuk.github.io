@@ -35,9 +35,9 @@
       </div>
 
       <div class="card">
-        <div class="card-title">Частка 5xx, shop.example.com</div>
-        <svg class="chart" id="chart" viewBox="0 0 300 110" preserveAspectRatio="none" role="img" aria-label="Графік частки помилок 5xx"></svg>
-        <div class="chart-legend"><span id="errRate">—</span><span class="dim">останні 30 хв · пунктир = деплой v2.14.0</span></div>
+        <div class="card-title" id="chartTitle"></div>
+        <svg class="chart" id="chart" viewBox="0 0 300 110" preserveAspectRatio="none" role="img"></svg>
+        <div class="chart-legend"><span id="errRate">—</span><span class="dim" id="chartLegend"></span></div>
       </div>
 
       <div class="card">
@@ -50,12 +50,12 @@
       <div class="terminal" id="terminal">
         <div class="term-bar">
           <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="term-title">oncall@laptop — prod-eu-1 / shop</span>
+          <span class="term-title" id="termTitle"></span>
         </div>
         <div class="term-out" id="termOut" aria-live="polite"></div>
         <form class="term-in" id="termForm" autocomplete="off">
           <label class="prompt" for="termInput" id="prompt"></label>
-          <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Команда" placeholder="впиши команду, напр. kubectl get pods, або help">
+          <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Команда">
           <span class="type-here" id="typeHere" aria-hidden="true">⌨ друкуй тут</span>
         </form>
       </div>
@@ -75,7 +75,7 @@
 
       <div class="card status-card" id="statusCard">
         <div class="status-row"><span class="check" id="chkDiag">○</span> Знайти першопричину</div>
-        <div class="status-row"><span class="check" id="chkFix">○</span> Повернути сайт до життя</div>
+        <div class="status-row"><span class="check" id="chkFix">○</span> <span id="fixLabel"></span></div>
       </div>
     </section>
   </main>
@@ -89,7 +89,7 @@
       <div class="howto">
         <div class="howto-title">Як грати</div>
         <ol>
-          <li><b>Друкуй команди самостійно</b>: <code>kubectl get pods</code>, <code>kubectl logs …</code>, <code>curl …</code>. Не знаєш, з чого почати? Набери <code>help</code>.</li>
+          <li><b>Друкуй команди самостійно</b>: <span id="howExamples"></span>. Не знаєш, з чого почати? Набери <code>help</code>.</li>
           <li><b>Клік на блок схеми</b> ліворуч лише підставляє підказану команду. Її можна змінити або одразу натиснути Enter.</li>
           <li>Коли знайдеш причину, <b>обери діагноз</b> праворуч і <b>полагодь систему командою</b> в терміналі.</li>
         </ol>
@@ -113,6 +113,8 @@
   </div>
 
   <script src="js/scenarios/502-friday.js"></script>
+  <script src="js/scenarios/lying-dns.js"></script>
+  <script src="js/scenarios/full-disk.js"></script>
   <script src="js/engine.js"></script>
 </body>
 </html>

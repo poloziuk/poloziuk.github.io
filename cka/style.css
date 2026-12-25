@@ -67,3 +67,6 @@ button { font: inherit; }
   .plan li { grid-template-columns: 48px 1fr; }
   .plan span { grid-column: 2; }
 }
+.link { border: 0; padding: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.link:hover { color: var(--accent); }
+.section-head a { font-size: 14px; }

@@ -227,3 +227,6 @@ a.btn { text-decoration: none; display: inline-block; }
   .score-grid { grid-template-columns: repeat(3, 1fr); }
   .modal { padding: 20px; }
 }
+.node.warn { border-color: #f5c45166; }
+.node.warn .node-dot { background: var(--yellow); }
+.node.warn .node-badge { background: #f5c45122; color: var(--yellow); }

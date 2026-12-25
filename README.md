@@ -8,10 +8,11 @@
 /assets/          спільні стилі й іконка для головної та каталогів
 /debug/           Debug Challenge: каталог сценаріїв
 /debug/play.html  гра; сценарій обирається через ?s=<id>
-/cka/             CKA Practice: десять завдань у симуляторі термінала
+/cka/             CKA Practice: 15 завдань у симуляторі термінала
+/cka/map.html     карта тем іспиту з позначками прогресу
 ```
 
-Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice нове завдання додається в `cka/js/tasks.js`; ядро симулятора в `kube.js`, а DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`. Умови мають бути власними: правила іспиту забороняють поширювати його питання.
+Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice завдання лежать у `cka/js/tasks.js` і `tasks-more.js`; ядро симулятора в `kube.js`, DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`, а планувальник, HPA, CRD і crictl у `workloads.js`. Теми карти описані в `skills.js`. Прогрес зберігається лише в localStorage (`cka.solved`, `cka.map`). Умови мають бути власними: правила іспиту забороняють поширювати його питання.
 
 Новий проєкт = нова папка в корені (наприклад, `/payments/`) + картка на головній.
 
@@ -38,3 +39,5 @@ powershell -ExecutionPolicy Bypass -File serve.ps1
 | id | Назва | Тема |
 |----|-------|------|
 | `502-friday` | 502 у п’ятницю ввечері | Kubernetes, Ingress, Service |
+| `full-disk` | Диск заповнений о 3-й ночі | Linux, відкриті видалені файли |
+| `lying-dns` | DNS, який бреше | BIND, serial, вторинний сервер імен |

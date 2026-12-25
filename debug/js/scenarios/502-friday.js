@@ -496,6 +496,21 @@
     tags: ['Kubernetes', 'Ingress', 'Networking'],
     clockStart: '2026-11-27T18:48:00',
     prompt: 'oncall@laptop:~$',
+    termTitle: 'oncall@laptop — prod-eu-1 / shop',
+    intro: {
+      connected: 'Підключено до кластера prod-eu-1 (namespace: shop).',
+      examples: ['kubectl get pods', 'curl -I https://shop.example.com'],
+      noFiles: 'Це твій ноутбук, тут нічого цікавого. Проблема в кластері: спробуй kubectl.',
+      noSsh: 'Прямого доступу до нод немає. Працюй через kubectl.',
+    },
+    messages: { goal: 'Повернути сайт до життя', fixed: 'Частка 5xx падає. Ingress знову отримує відповіді від api.', broken: 'Сайт знову віддає 502.' },
+    // 30 точок по хвилині: до деплою ~0.3%, після ~97%
+    chart: {
+      title: 'Частка 5xx, shop.example.com', legend: 'останні 30 хв · пунктир = деплой v2.14.0', marker: 24, limit: 5,
+      seed: (i) => (i < 24 ? 0.1 + Math.random() * 0.5 : i === 24 ? 41 : 95 + Math.random() * 4),
+      next: (s) => (isBroken(s) ? 95 + Math.random() * 4.5 : Math.random() * 0.4),
+    },
+    penalty: { rollback: 50, env: 100 },
     briefing: {
       alert: 'shop.example.com — частка 5xx > 90%',
       source: 'Alertmanager · severity: critical',

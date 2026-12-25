@@ -1,0 +1,206 @@
+/* Завдання CKA Practice, друга частина: API-сервер, CRD, планування, HPA, пріоритети. Умови власні. */
+(function () {
+  const { ns, node, pod, world } = window.CKA_LIB;
+  const { cpu } = window.KubeSim;
+  const deploy = (name, namespace, replicas, spec) => ({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name, namespace, labels: { app: name } }, spec: { replicas, selector: { matchLabels: { app: name } }, template: { metadata: { labels: { app: name } }, spec } } });
+  const withCpu = (n, value) => ({ ...n, status: { ...n.status, allocatable: { cpu: value } } });
+  const labeled = (n, labels, taints) => ({ ...n, metadata: { ...n.metadata, labels: { ...n.metadata.labels, ...labels } }, ...(taints ? { spec: { taints } } : {}) });
+  const cpNode = () => withCpu(labeled(node('cp-1', true), {}, [{ key: 'node-role.kubernetes.io/control-plane', effect: 'NoSchedule' }]), '4');
+
+  // ---------- API-сервер ----------
+  const MANIFEST = '/etc/kubernetes/manifests/kube-apiserver.yaml';
+  const PKI = '/etc/kubernetes/pki/';
+  const FLAGS = [
+    '--advertise-address=192.168.10.11', '--authorization-mode=Node,RBAC', `--client-ca-file=${PKI}ca.crt`, '--enable-admission-plugins=NodeRestriction',
+    `--etcd-cafile=${PKI}etcd/ca.crt`, `--etcd-certfile=${PKI}apiserver-etcd-client.crt`, `--etcd-keyfile=${PKI}apiserver-etcd-client.key`, '--etcd-servers=https://127.0.0.1:2379',
+    '--secure-port=6443', '--service-cluster-ip-range=10.96.0.0/12', `--tls-cert-file=${PKI}apiserver.crt`, `--tls-private-key-file=${PKI}apiserver.key`,
+  ];
+  const BROKEN = FLAGS.map((f) => f.replace('apiserver.key', 'api-server.key').replace(':2379', ':2397'));
+  const manifest = (flags) => ['apiVersion: v1', 'kind: Pod', 'metadata:', '  name: kube-apiserver', '  namespace: kube-system', '  labels:', '    component: kube-apiserver', 'spec:', '  hostNetwork: true', '  containers:', '  - name: kube-apiserver', '    image: registry.k8s.io/kube-apiserver:v1.37.0', '    command:', '    - kube-apiserver', ...flags.map((f) => `    - ${f}`), ''].join('\n');
+  /* Повертає { flags } або { bad } (kubelet не може прочитати маніфест). */
+  function readManifest(files) {
+    if (files[MANIFEST] === undefined) return { bad: 'маніфесту kube-apiserver.yaml немає в теці' };
+    try {
+      const c = window.MiniYaml.parseAll(files[MANIFEST])[0].spec.containers[0];
+      const flags = [...(c.command || []), ...(c.args || [])];
+      if (flags[0] !== 'kube-apiserver') return { bad: 'у контейнері немає команди kube-apiserver' };
+      return { flags: flags.slice(1).map(String) };
+    } catch (e) { return { bad: e.message }; }
+  }
+  function apiDown(w) {
+    const files = w.hosts['cp-1'].files, m = readManifest(files);
+    if (m.bad) return { yaml: m.bad };
+    for (const f of m.flags) {
+      const [name, v = ''] = f.split(/=(.*)/);
+      if (!FLAGS.some((x) => x.startsWith(name + '='))) return { log: `Error: unknown flag: ${name}` };
+      if (v.startsWith(PKI) && files[v] === undefined) return { log: `E run.go:72] "command failed" err="open ${v}: no such file or directory"` };
+    }
+    const etcd = m.flags.find((f) => f.startsWith('--etcd-servers='))?.split('=')[1];
+    if (etcd !== 'https://127.0.0.1:2379') return { log: `W clientconn.go] grpc: addrConn.createTransport failed to connect to {Addr: "${(etcd || 'не вказано').replace('https://', '')}"}. Err: connection error: desc = "transport: Error while dialing: dial tcp ${(etcd || '').replace('https://', '')}: connect: connection refused"\nF instance.go] Error creating leases: error creating storage factory: context deadline exceeded` };
+    const lost = FLAGS.find((f) => !m.flags.includes(f));
+    if (lost && !/advertise|admission|authorization/.test(lost)) return { log: `E run.go:72] "command failed" err="${lost.split('=')[0]}: значення відсутнє або неправильне"` };
+    return null;
+  }
+
+  // ---------- CRD ----------
+  const str = (description) => ({ type: 'string', description });
+  const crd = (plural, group, kind, spec) => ({
+    apiVersion: 'apiextensions.k8s.io/v1', kind: 'CustomResourceDefinition', metadata: { name: `${plural}.${group}` },
+    spec: { group, scope: 'Namespaced', names: { plural, singular: kind.toLowerCase(), kind }, versions: [{ name: 'v1', served: true, storage: true, schema: { openAPIV3Schema: { type: 'object', description: `${kind}: ресурс лабораторії`, properties: { spec } } } }] },
+  });
+  const BACKUP_CRD = crd('backups', 'ops.lab.example', 'Backup', {
+    type: 'object', description: 'Що, коли і як довго зберігати.', required: ['schedule', 'source'],
+    properties: {
+      schedule: str('Розклад у форматі cron, наприклад «30 4 * * 1».'),
+      source: { type: 'object', description: 'Звідки брати дані.', required: ['claimName'], properties: { claimName: str('Імʼя PVC у цьому ж namespace.') } },
+      retention: { type: 'object', description: 'Скільки копій зберігати.', properties: { copies: { type: 'integer', description: 'Кількість останніх копій. Старіші видаляються.' } } },
+    },
+  });
+  const { dump } = window.MiniYaml;
+  const OP = '/home/candidate/backup-operator/';
+
+  const add = [
+    {
+      after: 'dns', id: 'apiserver', weight: 10, domain: 'Troubleshooting', title: 'API-сервер мовчить', host: 'lab-api', minutes: 10,
+      text: [
+        'Після ручних змін на control plane ноді <code>cp-1</code> перестав працювати API-сервер: будь-яка команда kubectl на <code>lab-api</code> дає <code>connection refused</code>.',
+        'Знайди причини і поверни API-сервер до роботи. Решту його параметрів не змінюй.',
+        'На ноду можна зайти з базового хоста: <code>ssh cp-1</code>. Причин може бути більше ніж одна.',
+      ],
+      world: () => {
+        const files = { [MANIFEST]: manifest(BROKEN), '/etc/kubernetes/manifests/etcd.yaml': 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: etcd\n  namespace: kube-system\nspec:\n  containers:\n  - name: etcd\n    image: registry.k8s.io/etcd:3.7.0-0\n    command:\n    - etcd\n    - --listen-client-urls=https://127.0.0.1:2379,https://192.168.10.11:2379\n' };
+        ['ca.crt', 'ca.key', 'apiserver.crt', 'apiserver.key', 'apiserver-etcd-client.crt', 'apiserver-etcd-client.key', 'etcd/ca.crt'].forEach((f) => { files[PKI + f] = '(тут був би сертифікат або ключ)\n'; });
+        const w = world('lab-api', ['kube-apiserver', 'etcd', 'kube-scheduler', 'kube-controller-manager'].map((n) => { const p = pod(`${n}-cp-1`, 'kube-system', { component: n }, `registry.k8s.io/${n}`); p.spec.nodeName = 'cp-1'; return p; }), {
+          apiDown,
+          hosts: { 'cp-1': {
+            files,
+            services: { containerd: { active: true, enabled: true }, kubelet: { active: true, enabled: true, log: ['kubelet[812]: Started kubelet.'], live: (x) => { const d = apiDown(x); return !d ? ['kubelet[812]: "Pod startup" pod="kube-system/kube-apiserver-cp-1" running'] : d.yaml ? [`kubelet[812]: "Could not process manifest file" path="${MANIFEST}" err="${d.yaml}"`] : ['kubelet[812]: "Error syncing pod, skipping" err="CrashLoopBackOff: back-off 5m0s restarting failed container=kube-apiserver pod=kube-apiserver-cp-1"']; } } },
+            containers: (x) => { const d = apiDown(x); return [...(d?.yaml ? [] : [{ name: 'kube-apiserver', up: !d, attempt: 17, log: d ? d.log : 'I server.go] Serving securely on [::]:6443' }]), { name: 'etcd', up: true, attempt: 0, log: 'serving client traffic securely on 127.0.0.1:2379' }, { name: 'kube-scheduler', up: true, attempt: 3, log: 'E leaderelection.go] error retrieving resource lock: connection refused' }, { name: 'kube-controller-manager', up: true, attempt: 3, log: 'E leaderelection.go] error retrieving resource lock: connection refused' }]; },
+          } },
+        });
+        const log = '/var/log/containers/kube-apiserver-cp-1.log';
+        Object.defineProperty(files, log, { enumerable: true, configurable: true, get: () => (w.hosts['cp-1'].containers(w).find((c) => c.name === 'kube-apiserver')?.log || '') + '\n', set: () => {} });
+        return w;
+      },
+      check(c) {
+        const w = c.w, m = readManifest(w.hosts['cp-1'].files).flags || [], down = apiDown(w);
+        return [
+          [m.includes(`--tls-private-key-file=${PKI}apiserver.key`), 'API-сервер бере правильний файл ключа'],
+          [m.includes('--etcd-servers=https://127.0.0.1:2379'), 'API-сервер підключається до etcd на правильному порту'],
+          [!down, 'kubectl знову працює'],
+          [!down && FLAGS.every((f) => m.includes(f)), 'Решту параметрів не змінено'],
+        ];
+      },
+      hint: 'Без API <code>kubectl logs</code> не допоможе. На ноді від root: <code>crictl ps -a</code>, потім <code>crictl logs &lt;id&gt;</code> або файл у <code>/var/log/containers</code>. Маніфест лежить у <code>/etc/kubernetes/manifests</code>, kubelet сам перечитує його після збереження.',
+      solution: `ssh cp-1\nsudo -i\ncrictl ps -a\ncat /var/log/containers/kube-apiserver-cp-1.log\nls ${PKI}\nsed -i 's/api-server.key/apiserver.key/' ${MANIFEST}\ncat /var/log/containers/kube-apiserver-cp-1.log\ngrep listen-client /etc/kubernetes/manifests/etcd.yaml\nsed -i 's/2397/2379/' ${MANIFEST}\ncrictl ps\nexit\nexit\n\nssh lab-api\nk get pods -n kube-system`,
+      why: 'У маніфесті було дві описки: неправильна назва файлу ключа і переставлені цифри в порту etcd (<code>2397</code> замість <code>2379</code>). Другу видно лише після виправлення першої, тому після кожної зміни перечитуй лог. На справжньому кластері kubelet підхоплює новий маніфест не миттєво, зачекай до хвилини.',
+    },
+    {
+      after: 'kustomize', id: 'crd', weight: 5, domain: 'Cluster Architecture', title: 'Оператор резервних копій', host: 'lab-crd', minutes: 7,
+      text: [
+        'У теці <code>/home/candidate/backup-operator</code> лежать маніфести оператора: CRD і Deployment.',
+        '1. Встанови CRD та оператор.',
+        '2. Запиши назви всіх CRD групи <code>ops.lab.example</code> у файл <code>/home/candidate/crds.txt</code>.',
+        '3. У namespace <code>data</code> створи ресурс <code>Backup</code> з іменем <code>nightly</code>: щодня о <code>02:00</code>, джерело PVC <code>db</code>, зберігати <code>7</code> копій.',
+        'Назви полів знайди через <code>kubectl explain</code>.',
+      ],
+      world: () => world('lab-crd', [ns('data'), crd('certs', 'tls.lab.example', 'Cert', { type: 'object', properties: {} })], { hosts: { 'lab-crd': { files: {
+        [`${OP}crd.yaml`]: dump(BACKUP_CRD) + '\n',
+        [`${OP}operator.yaml`]: [ns('ops'), { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: 'backup-operator', namespace: 'ops' } }, deploy('backup-operator', 'ops', 1, { serviceAccountName: 'backup-operator', containers: [{ name: 'operator', image: 'registry.lab.example/backup-operator:1.4' }] })].map((o) => dump(o)).join('\n---\n') + '\n',
+      } } } }),
+      check(c) {
+        const d = c.w.objs['Deployment/ops/backup-operator'], b = c.w.objs['Backup/data/nightly'];
+        const list = (c.w.hosts['lab-crd'].files['/home/candidate/crds.txt'] || '');
+        return [
+          [!!c.w.objs['CustomResourceDefinition//backups.ops.lab.example'], 'CRD backups.ops.lab.example встановлено'],
+          [!!d && c.running(d) > 0, 'Оператор працює в namespace ops'],
+          [list.includes('backups.ops.lab.example') && !list.includes('tls.lab.example'), 'У crds.txt лише CRD потрібної групи'],
+          [!!b && b.spec.schedule.trim().split(/\s+/).join(' ') === '0 2 * * *' && b.spec.source.claimName === 'db', 'Backup nightly: щодня о 02:00, джерело db'],
+          [b?.spec.retention?.copies === 7, 'Зберігається 7 копій'],
+        ];
+      },
+      hint: 'Спершу CRD, потім усе інше: <code>k apply -f backup-operator/</code> бере файли за алфавітом. Усі поля одразу: <code>k explain backup.spec --recursive</code>. Версію API видно в <code>k api-resources | grep backup</code>.',
+      solution: 'ssh lab-crd\nls backup-operator\nk apply -f backup-operator/\nk get pods -n ops\nk get crd | grep ops.lab.example > /home/candidate/crds.txt\nk api-resources | grep backup\nk explain backup.spec --recursive\nvim nightly.yaml\n\n# вміст nightly.yaml:\napiVersion: ops.lab.example/v1\nkind: Backup\nmetadata:\n  name: nightly\n  namespace: data\nspec:\n  schedule: "0 2 * * *"\n  source:\n    claimName: db\n  retention:\n    copies: 7\n\n# далі в терміналі:\nk apply -f nightly.yaml\nk get backups -n data',
+      why: 'CRD додає в API новий тип, а оператор стежить за ресурсами цього типу і виконує роботу. Незнайомий тип не страшний: <code>api-resources</code> каже групу й версію, <code>explain</code> каже поля. У cron першими йдуть хвилини: <code>0 2 * * *</code>.',
+    },
+    {
+      after: 'rollout', id: 'schedule', weight: 4, domain: 'Workloads & Scheduling', title: 'Поди в черзі', host: 'lab-sched', minutes: 8,
+      text: [
+        'Поди Deployment <code>render</code> у namespace <code>media</code> застрягли у <code>Pending</code>.',
+        'Вони мають працювати на ноді зі швидким диском, тобто з міткою <code>disk=ssd</code>. Ця нода закрита taint-ом саме для таких задач.',
+        'Виправ Deployment, щоб обидва поди запустилися на цій ноді. Кожному контейнеру вистачить requests CPU <code>500m</code>. Мітки й taint-и нод не змінюй.',
+      ],
+      world: () => world('lab-sched', [ns('media'), deploy('render', 'media', 2, { nodeSelector: { disk: 'sdd' }, containers: [{ name: 'render', image: 'busybox:1.37', resources: { requests: { cpu: '6' } } }] })], {
+        sched: true, nodes: [cpNode(), withCpu(labeled(node('worker-1'), { disk: 'hdd' }), '4'), withCpu(labeled(node('worker-2'), { disk: 'ssd' }, [{ key: 'dedicated', value: 'render', effect: 'NoSchedule' }]), '4')],
+      }),
+      check(c) {
+        const d = c.w.objs['Deployment/media/render'];
+        const up = c.pods('media').filter((p) => p.metadata.labels.app === 'render' && c.podStatus(p)[0] === 'Running');
+        const n = c.w.objs['Node//worker-2'], ct = d?.spec.template.spec.containers[0];
+        const ok = up.length === 2 && d.spec.replicas === 2;
+        return [
+          [ok, 'Обидва поди render працюють'],
+          [ok && up.every((p) => c.nodeFor(p) === 'worker-2'), 'Вони на ноді з міткою disk=ssd'],
+          [cpu(ct?.resources?.requests?.cpu) === 0.5, 'requests CPU: 500m'],
+          [ok && n.metadata.labels.disk === 'ssd' && c.w.objs['Node//worker-1'].metadata.labels.disk === 'hdd' && (n.spec?.taints || []).some((t) => t.key === 'dedicated' && t.value === 'render' && t.effect === 'NoSchedule') && !n.spec.unschedulable, 'Мітки й taint-и нод на місці'],
+        ];
+      },
+      hint: 'Подія <code>FailedScheduling</code> у <code>k describe pod</code> пояснює, чому не підійшла кожна нода. Порівняй її з <code>k get nodes --show-labels</code> і <code>k describe node worker-2</code>. Правити зручно через <code>k edit deploy render -n media</code>.',
+      solution: 'ssh lab-sched\nk get events -n media\nk get nodes --show-labels\nk describe node worker-2\nk get deploy render -n media -o yaml > render.yaml\nvim render.yaml\n\n# вміст render.yaml:\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: render\n  namespace: media\n  labels:\n    app: render\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: render\n  template:\n    metadata:\n      labels:\n        app: render\n    spec:\n      nodeSelector:\n        disk: ssd\n      tolerations:\n      - key: dedicated\n        operator: Equal\n        value: render\n        effect: NoSchedule\n      containers:\n      - name: render\n        image: busybox:1.37\n        resources:\n          requests:\n            cpu: 500m\n\n# далі в терміналі:\nk apply -f render.yaml\nk get pods -n media -o wide',
+      why: 'Причин три: описка <code>sdd</code> у nodeSelector, немає toleration до taint-а і завеликий request CPU. Toleration лише дозволяє поду жити на закритій ноді, а веде його туди <code>nodeSelector</code>. Тому потрібні обидва.',
+    },
+    {
+      after: 'schedule', id: 'hpa', weight: 4, domain: 'Workloads & Scheduling', title: 'Масштабування за навантаженням', host: 'lab-hpa', minutes: 8,
+      text: [
+        'Для Deployment <code>checkout</code> у namespace <code>sales</code> налаштуй HorizontalPodAutoscaler <code>checkout</code>:',
+        '1. Від <code>2</code> до <code>8</code> реплік, ціль: <code>60%</code> CPU.<br>2. Перед зменшенням кількості реплік чекати <code>120</code> секунд (вікно стабілізації).',
+        '3. Контейнеру постав requests CPU <code>200m</code>. HPA має показувати реальне навантаження, а не <code>&lt;unknown&gt;</code>.',
+      ],
+      world: () => world('lab-hpa', [ns('sales'), deploy('checkout', 'sales', 1, { containers: [{ name: 'checkout', image: 'nginx:1.29', ports: [{ containerPort: 80 }] }] })]),
+      check(c) {
+        const h = c.w.objs['HorizontalPodAutoscaler/sales/checkout'], d = c.w.objs['Deployment/sales/checkout'];
+        const m = h?.spec.metrics?.find((x) => x.type === 'Resource' && x.resource.name === 'cpu')?.resource.target;
+        const on = h?.spec.scaleTargetRef.kind === 'Deployment' && h.spec.scaleTargetRef.name === 'checkout';
+        return [
+          [on && h.spec.minReplicas === 2 && h.spec.maxReplicas === 8, 'HPA checkout: від 2 до 8 реплік для Deployment checkout'],
+          [on && m?.type === 'Utilization' && m.averageUtilization === 60, 'Ціль: 60% CPU'],
+          [h?.spec.behavior?.scaleDown?.stabilizationWindowSeconds === 120, 'Вікно стабілізації для зменшення: 120 секунд'],
+          [cpu(d?.spec.template.spec.containers[0].resources?.requests?.cpu) === 0.2, 'requests CPU: 200m'],
+          [!!h && on && c.hpaNow(h) !== null && c.running(d) >= 2, 'HPA бачить навантаження, працює щонайменше 2 репліки'],
+        ];
+      },
+      hint: 'Основу дає <code>k autoscale deploy checkout --min=2 --max=8 --cpu=60% -n sales</code>. Вікно стабілізації додай через <code>k edit hpa checkout -n sales</code>: <code>spec.behavior.scaleDown.stabilizationWindowSeconds</code>.',
+      solution: 'ssh lab-hpa\nk set resources deploy/checkout --requests=cpu=200m -n sales\nk autoscale deploy checkout --min=2 --max=8 --cpu=60% -n sales\nk patch hpa checkout -n sales -p \'{"spec":{"behavior":{"scaleDown":{"stabilizationWindowSeconds":120}}}}\'\nk get hpa -n sales\nk get deploy -n sales',
+      why: 'Відсоток CPU рахується від <code>requests</code>. Якщо їх немає, HPA показує <code>&lt;unknown&gt;</code> і за CPU не масштабує. Вікно стабілізації захищає від смикання: HPA не прибирає поди одразу після короткого спаду. Без налаштування це 300 секунд.',
+    },
+    {
+      after: 'hpa', id: 'priority', weight: 3, domain: 'Workloads & Scheduling', title: 'Платежі важливіші за звіти', host: 'lab-prio', minutes: 7,
+      text: [
+        'Ресурси кластера зайняв Deployment <code>reports</code> у namespace <code>batch</code>, тому поди <code>payments</code> у namespace <code>shop</code> чекають у <code>Pending</code>.',
+        '1. Створи PriorityClass <code>shop-critical</code> зі значенням <code>100000</code>. Він не має бути типовим для всіх подів.',
+        '2. Признач його Deployment <code>payments</code>, щоб ці поди витіснили менш важливі.',
+        'Deployment <code>reports</code> і CPU requests не змінюй.',
+      ],
+      world: () => world('lab-prio', [
+        ns('batch'), ns('shop'), { apiVersion: 'scheduling.k8s.io/v1', kind: 'PriorityClass', metadata: { name: 'batch-low' }, value: 1000, globalDefault: false, preemptionPolicy: 'PreemptLowerPriority' },
+        deploy('reports', 'batch', 4, { priorityClassName: 'batch-low', containers: [{ name: 'reports', image: 'busybox:1.37', resources: { requests: { cpu: '2' } } }] }),
+        deploy('payments', 'shop', 2, { containers: [{ name: 'payments', image: 'nginx:1.29', resources: { requests: { cpu: '1500m' } } }] }),
+      ], { sched: true, nodes: [cpNode(), withCpu(node('worker-1'), '4'), withCpu(node('worker-2'), '4')] }),
+      check(c) {
+        const pc = c.w.objs['PriorityClass//shop-critical'], p = c.w.objs['Deployment/shop/payments'], r = c.w.objs['Deployment/batch/reports'];
+        const s = p?.spec.template.spec, rs = r?.spec.template.spec;
+        const on = s?.priorityClassName === 'shop-critical';
+        return [
+          [pc?.value === 100000 && !pc.globalDefault, 'PriorityClass shop-critical: 100000, не типовий'],
+          [on, 'payments використовує shop-critical'],
+          [on && p.spec.replicas === 2 && c.running(p) === 2, 'Обидва поди payments працюють'],
+          [on && s.containers[0].resources?.requests?.cpu === '1500m' && r?.spec.replicas === 4 && rs.priorityClassName === 'batch-low' && String(rs.containers[0].resources.requests.cpu) === '2', 'reports і CPU requests не змінено'],
+        ];
+      },
+      hint: 'Клас створює одна команда: <code>k create priorityclass shop-critical --value=100000</code>. Поле в шаблоні пода називається <code>priorityClassName</code>. Подивись, що сталося з <code>reports</code>: <code>k get pods -A -o wide</code>.',
+      solution: 'ssh lab-prio\nk get pods -A -o wide\nk get priorityclass\nk create priorityclass shop-critical --value=100000 --description="Платежі"\nk patch deploy payments -n shop -p \'{"spec":{"template":{"spec":{"priorityClassName":"shop-critical"}}}}\'\nk get pods -A -o wide',
+      why: 'Коли місця немає, планувальник шукає ноду, де можна прибрати поди з нижчим пріоритетом. Частина <code>reports</code> тепер чекає у <code>Pending</code>, і це очікувано. <code>globalDefault: true</code> тут був би помилкою: пріоритет отримали б усі нові поди без власного класу.',
+    },
+  ];
+  add.forEach(({ after, ...t }) => window.CKA_TASKS.splice(window.CKA_TASKS.findIndex((x) => x.id === after) + 1, 0, t));
+})();

@@ -7,6 +7,12 @@
   let run = null; // { exam, started, finished, cur, slots }
   let timer = null;
 
+  // Розв’язані завдання запам’ятовує лише цей браузер. Їх читає карта підготовки (map.html).
+  function remember(id) {
+    try { const d = JSON.parse(localStorage.getItem('cka.solved') || '{}'); d[id] = Date.now(); localStorage.setItem('cka.solved', JSON.stringify(d)); } catch (e) { /* сховище вимкнене */ }
+  }
+  function solvedBefore() { try { return JSON.parse(localStorage.getItem('cka.solved') || '{}'); } catch (e) { return {}; } }
+
   const slot = () => run.slots[run.cur];
   const newSlot = (t) => { const s = { log: [], hist: [], hi: 0, hint: false, solved: false, revealed: false, checks: null }; s.sh = new Shell(t.world(), openEditor); return s; };
   const score = (i) => { const c = TASKS[i].check(run.slots[i].sh.cl); return { checks: c, pts: TASKS[i].weight * c.filter((x) => x[0]).length / c.length }; };
@@ -125,7 +131,7 @@
   function check() {
     const s = slot(), r = score(run.cur);
     s.checks = r.checks;
-    if (r.checks.every((x) => x[0])) s.solved = true;
+    if (r.checks.every((x) => x[0])) { s.solved = true; if (!s.revealed) remember(TASKS[run.cur].id); }
     renderList(); renderTask();
   }
   function resetTask() {
@@ -155,6 +161,7 @@
       const s = run.slots[i];
       s.checks = r.checks;
       s.solved = r.checks.every((x) => x[0]);
+      if (s.solved && !s.revealed) remember(t.id);
       total += r.pts;
       const li = document.createElement('li');
       li.className = s.solved ? 'ok' : 'no';
@@ -166,7 +173,18 @@
     $('result').hidden = false;
     renderList(); renderTask();
   }
-  function start(exam) {
+  function renderPlan() {
+    const done = solvedBefore();
+    $('plan').replaceChildren(...TASKS.map((t, i) => {
+      const li = document.createElement('li'), b = document.createElement('b'), a = document.createElement('button'), s = document.createElement('span');
+      b.textContent = `${t.weight}%`;
+      a.type = 'button'; a.className = 'link'; a.textContent = (done[t.id] ? '✔ ' : '') + t.title; a.onclick = () => start(false, i);
+      s.textContent = t.domain;
+      li.append(b, a, s);
+      return li;
+    }));
+  }
+  function start(exam, first = 0) {
     run = { exam, started: Date.now(), finished: false, cur: 0, slots: TASKS.map(newSlot) };
     TASKS.forEach((_, i) => greet(i));
     $('intro').hidden = true;
@@ -176,7 +194,7 @@
     clearInterval(timer);
     timer = setInterval(tick, 1000);
     tick();
-    open(0);
+    open(first);
     window.scrollTo(0, 0);
   }
 
@@ -193,7 +211,7 @@
   $('bReset').onclick = resetTask;
   $('bFinish').onclick = finish;
   $('resReview').onclick = () => { $('result').hidden = true; open(run.cur); };
-  $('resAgain').onclick = () => { $('result').hidden = true; $('lab').hidden = true; $('intro').hidden = false; };
+  $('resAgain').onclick = () => { $('result').hidden = true; $('lab').hidden = true; $('intro').hidden = false; renderPlan(); };
   $('edSave').onclick = saveEditor;
   $('edCancel').onclick = closeEditor;
   $('form').onsubmit = (e) => { e.preventDefault(); const v = $('cmd').value; $('cmd').value = ''; submit(v); };
@@ -214,5 +232,8 @@
       t.setRangeText('\n' + line.match(/^ */)[0], t.selectionStart, t.selectionEnd, 'end');
     }
   };
+  renderPlan();
+  const wanted = TASKS.findIndex((t) => t.id === new URLSearchParams(location.search).get('task'));
+  if (wanted >= 0) start(false, wanted);
   $('out').onmouseup = () => { if (!String(getSelection())) $('cmd').focus(); };
 })();

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Карта підготовки до CKA</title>
+  <meta name="description" content="Усі теми іспиту CKA на одній карті: що вже вмієш, що повторити і яке завдання спробувати далі.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="map.css">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a class="nav-home" href="./"><img src="../assets/favicon.svg" alt=""> <span class="crumb-home">CKA Practice</span><span class="crumb">Карта</span></a>
+    </nav>
+    <header class="map-head">
+      <h1>Карта підготовки</h1>
+      <p class="lead">Усі теми офіційної програми CKA v1.37. Познач, що вже вмієш. Розв’язані на сайті завдання карта зараховує сама.</p>
+    </header>
+    <div class="map-main">
+      <div class="map-tree"><svg id="tree" viewBox="-350 -350 700 700" role="group" aria-label="Дерево тем іспиту"></svg>
+        <div class="legend"><span class="l0">ще не вчив</span><span class="l1">вчу</span><span class="l2">вмію</span></div>
+      </div>
+      <aside class="map-side" id="side" aria-live="polite"></aside>
+    </div>
+    <section class="section">
+      <div class="section-head"><h2>Усі теми</h2><button class="link" id="reset" type="button">Скинути позначки</button></div>
+      <div class="domains" id="domains"></div>
+    </section>
+    <p class="fine">Відсоток готовності враховує вагу розділів на іспиті. Це лише твої позначки, а не прогноз оцінки. Вони зберігаються тільки в цьому браузері й нікуди не надсилаються.</p>
+    <footer class="footer"><a href="./">← До завдань</a><a href="https://github.com/cncf/curriculum" target="_blank" rel="noopener noreferrer">Офіційна програма</a></footer>
+  </div>
+  <script src="js/yaml.js"></script>
+  <script src="js/kube.js"></script>
+  <script src="js/addons.js"></script>
+  <script src="js/workloads.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/tasks-more.js"></script>
+  <script src="js/skills.js"></script>
+  <script src="js/map.js"></script>
+</body>
+</html>
