@@ -11,31 +11,25 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="wrap">
+  <div class="wrap wide">
     <nav class="nav">
       <a class="nav-home" href="../"><img src="../assets/favicon.svg" alt=""> <span class="crumb-home">Головна</span><span class="crumb">Infra Engineer</span></a>
     </nav>
     <header class="map-head">
       <h1>Шлях до інфраструктурного інженера</h1>
-      <p class="lead">Десять напрямів ролі на одній карті. До дев’яти є конспекти й завдання в терміналі, десятий, Kubernetes, закриває <a href="../cka/">підготовка до CKA</a>.</p>
+      <p class="lead">Десять напрямів ролі як дерево навичок: лінії показують, що після чого вчити. Натисни на тему, щоб побачити головне. До дев’яти є конспекти й завдання в терміналі, десятий, Kubernetes, закриває <a href="../cka/">підготовка до CKA</a>.</p>
       <div class="modes">
         <a class="btn btn-primary" href="lab.html">Завдання</a>
         <a class="btn" href="learn.html">Конспекти</a>
       </div>
     </header>
-    <div class="map-main">
-      <div class="map-tree"><svg id="tree" viewBox="-350 -350 700 700" role="group" aria-label="Карта тем"></svg>
-        <div class="legend"><span class="l0">ще не вчив</span><span class="l1">вчу</span><span class="l2">вмію</span></div>
-      </div>
-      <aside class="map-side" id="side" aria-live="polite"></aside>
-    </div>
+    <div class="hud" id="hud"></div>
+    <main class="tree" id="tree" aria-label="Дерево навичок"></main>
+    <div class="legend"><span class="l0">ще не вчив</span><span class="l1">вчу</span><span class="l2">вмію</span><span class="pip">квадратик на картці це завдання</span><button class="link" id="reset" type="button">Скинути позначки</button></div>
+    <aside class="drawer" id="side" aria-label="Обрана тема" hidden></aside>
     <section class="section">
       <div class="section-head"><h2>Завдання</h2><span id="count"></span></div>
       <div id="tasks"></div>
-    </section>
-    <section class="section">
-      <div class="section-head"><h2>Усі теми</h2><button class="link" id="reset" type="button">Скинути позначки</button></div>
-      <div class="domains" id="domains"></div>
     </section>
     <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжніх серверів, акаунтів і репозиторіїв він не торкається, а bash, Python, git, GitHub Actions, Prometheus і Ansible мають лише найпотрібніші можливості. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp, AWS, GitHub, Prometheus чи Red Hat.</p>
     <footer class="footer"><a href="../">← На головну</a><a href="learn.html">Усі конспекти</a><a href="https://developer.hashicorp.com/terraform" target="_blank" rel="noopener noreferrer">Документація Terraform</a><a href="https://docs.aws.amazon.com/" target="_blank" rel="noopener noreferrer">Документація AWS</a><a href="https://docs.github.com/en/actions" target="_blank" rel="noopener noreferrer">Документація GitHub Actions</a></footer>
