@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Infra Engineer: карта підготовки</title>
-  <meta name="description" content="Карта тем для ролі інфраструктурного інженера, конспекти й завдання з Terraform та AWS у симуляторі.">
+  <meta name="description" content="Карта тем для ролі інфраструктурного інженера, конспекти й завдання з Terraform, AWS, Linux, мереж, bash, Python і CI/CD у симуляторі.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site.css">
   <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
     </nav>
     <header class="map-head">
       <h1>Шлях до інфраструктурного інженера</h1>
-      <p class="lead">Вісім напрямів ролі на одній карті. Terraform і AWS уже готові: конспекти й завдання в терміналі. Kubernetes закриває <a href="../cka/">підготовка до CKA</a>, решту додаємо по черзі.</p>
+      <p class="lead">Десять напрямів ролі на одній карті. Terraform, AWS, Linux, мережі, bash, Python і CI/CD уже готові: конспекти й завдання в терміналі. Kubernetes закриває <a href="../cka/">підготовка до CKA</a>, решту додаємо по черзі.</p>
       <div class="modes">
         <a class="btn btn-primary" href="lab.html">Завдання</a>
         <a class="btn" href="learn.html">Конспекти</a>
@@ -37,14 +37,25 @@
       <div class="section-head"><h2>Усі теми</h2><button class="link" id="reset" type="button">Скинути позначки</button></div>
       <div class="domains" id="domains"></div>
     </section>
-    <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжнього акаунту він не торкається й частини можливостей Terraform та AWS не має. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp чи AWS.</p>
-    <footer class="footer"><a href="../">← На головну</a><a href="learn.html">Усі конспекти</a><a href="https://developer.hashicorp.com/terraform" target="_blank" rel="noopener noreferrer">Документація Terraform</a><a href="https://docs.aws.amazon.com/" target="_blank" rel="noopener noreferrer">Документація AWS</a></footer>
+    <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжніх серверів, акаунтів і репозиторіїв він не торкається, а bash, Python, git і GitHub Actions мають лише найпотрібніші можливості. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp, AWS чи GitHub.</p>
+    <footer class="footer"><a href="../">← На головну</a><a href="learn.html">Усі конспекти</a><a href="https://developer.hashicorp.com/terraform" target="_blank" rel="noopener noreferrer">Документація Terraform</a><a href="https://docs.aws.amazon.com/" target="_blank" rel="noopener noreferrer">Документація AWS</a><a href="https://docs.github.com/en/actions" target="_blank" rel="noopener noreferrer">Документація GitHub Actions</a></footer>
   </div>
   <script src="js/hcl.js"></script>
   <script src="js/tf.js"></script>
   <script src="js/aws.js"></script>
+  <script src="js/bash.js"></script>
+  <script src="js/box.js"></script>
+  <script src="js/sys.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/python.js"></script>
+  <script src="js/pylib.js"></script>
+  <script src="js/ci.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/tasks-aws.js"></script>
+  <script src="js/tasks-linux.js"></script>
+  <script src="js/tasks-bash.js"></script>
+  <script src="js/tasks-python.js"></script>
+  <script src="js/tasks-ci.js"></script>
   <script src="js/topics.js"></script>
   <script src="js/progress.js"></script>
   <script src="js/map.js"></script>

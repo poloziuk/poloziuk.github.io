@@ -1,4 +1,4 @@
-/* Карта розділу: вісім напрямів, позначки й порада, що робити далі. */
+/* Карта розділу: десять напрямів, позначки й порада, що робити далі. */
 (function () {
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
@@ -23,9 +23,13 @@
     let a = -Math.PI / 2 - (AREAS[0].items.length / 2) * step;
     AREAS.forEach((d) => {
       d.items.forEach((s, i) => { s.pos = at(a + step * (i + 0.5), i % 2 ? 300 : 232); });
-      d.pos = at(a + (step * d.items.length) / 2, 138);
+      d.hub = a + (step * d.items.length) / 2;
       a += step * (d.items.length + gap);
     });
+    /* Малі напрями поруч тиснуть один на одного: розсуваємо кружки, доки між ними не буде місця. */
+    const near = Math.min(0.5, (Math.PI * 2) / AREAS.length - 0.01);
+    for (let k = 0; k < 200; k++) AREAS.forEach((d, i) => { const n = AREAS[(i + 1) % AREAS.length], lack = near - (n.hub + (i + 1 === AREAS.length ? Math.PI * 2 : 0) - d.hub); if (lack > 0) { d.hub -= lack / 2; n.hub += lack / 2; } });
+    AREAS.forEach((d) => { d.pos = at(d.hub, 138); });
   })();
 
   function drawTree() {
