@@ -2,9 +2,11 @@
 (function () {
   const TASKS = window.CKA_TASKS;
   const { Shell, CmdError } = window.KubeSim;
-  const LIMIT = TASKS.reduce((s, t) => s + t.minutes, 0) * 60;
+  const MINUTES = 120; // як на справжньому іспиті
+  const LIMIT = MINUTES * 60;
+  const DOMAINS = window.CKA_SKILLS;
   const $ = (id) => document.getElementById(id);
-  let run = null; // { exam, started, finished, cur, slots }
+  let run = null; // { exam, started, finished, cur, tasks, slots }
   let timer = null;
 
   // Розв’язані завдання запам’ятовує лише цей браузер. Їх читає карта підготовки (map.html).
@@ -15,7 +17,24 @@
 
   const slot = () => run.slots[run.cur];
   const newSlot = (t) => { const s = { log: [], hist: [], hi: 0, hint: false, solved: false, revealed: false, checks: null }; s.sh = new Shell(t.world(), openEditor); return s; };
-  const score = (i) => { const c = TASKS[i].check(run.slots[i].sh.cl); return { checks: c, pts: TASKS[i].weight * c.filter((x) => x[0]).length / c.length }; };
+  /* Кожен розділ важить стільки, скільки на іспиті, а завдання ділять цю вагу між собою. */
+  const share = (t, tasks) => DOMAINS.find((d) => d.name === t.domain).weight * t.weight / tasks.filter((x) => x.domain === t.domain).reduce((s, x) => s + x.weight, 0);
+  const score = (i) => { const t = run.tasks[i], c = t.check(run.slots[i].sh.cl); return { checks: c, pts: share(t, run.tasks) * c.filter((x) => x[0]).length / c.length }; };
+
+  function shuffle(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  /* Випадкова добірка: розділ отримує частину двох годин за своєю вагою і щонайменше одне завдання. Решта часу на перевірку. */
+  function pickExam() {
+    const picked = new Set();
+    DOMAINS.forEach((d) => {
+      let left = MINUTES * d.weight / 100;
+      shuffle(TASKS.filter((t) => t.domain === d.name)).forEach((t, i) => { if (!i || t.minutes <= left) { picked.add(t); left -= t.minutes; } });
+    });
+    return TASKS.filter((t) => picked.has(t));
+  }
 
   // ---------- термінал ----------
   function draw(entry) {
@@ -82,12 +101,12 @@
 
   // ---------- завдання ----------
   function renderList() {
-    $('tabs').replaceChildren(...TASKS.map((t, i) => {
+    $('tabs').replaceChildren(...run.tasks.map((t, i) => {
       const b = document.createElement('button');
       const s = run.slots[i];
       b.type = 'button';
       b.className = 'tab' + (i === run.cur ? ' on' : '') + (s.solved ? ' ok' : '');
-      b.textContent = `${s.solved ? '✔' : i + 1} · ${t.weight}%`;
+      b.textContent = `${s.solved ? '✔' : i + 1} · ${Math.round(share(t, run.tasks))}%`;
       b.title = t.title;
       b.setAttribute('aria-current', i === run.cur ? 'true' : 'false');
       b.onclick = () => open(i);
@@ -105,9 +124,9 @@
   // Тема карти для завдання: спершу та, де воно основне.
   const topicOf = (t) => { const fit = window.CKA_SKILLS.flatMap((d) => d.items.map((s) => [d, s])).filter(([, s]) => s.tasks.includes(t.id)); return (fit.find(([, s]) => s.tasks[0] === t.id) || fit[0])[1].id; };
   function renderTask() {
-    const t = TASKS[run.cur], s = slot();
+    const t = run.tasks[run.cur], s = slot();
     const free = !run.exam || run.finished;
-    $('tDomain').textContent = `${t.domain} · ${t.weight}% · ~${t.minutes} хв`;
+    $('tDomain').textContent = `${t.domain} · ${Math.round(share(t, run.tasks))}% · ~${t.minutes} хв`;
     $('tTitle').textContent = t.title;
     $('tHost').textContent = `ssh ${t.host}`;
     $('tText').innerHTML = t.text.map((p) => `<p>${p}</p>`).join('');
@@ -134,16 +153,16 @@
   function check() {
     const s = slot(), r = score(run.cur);
     s.checks = r.checks;
-    if (r.checks.every((x) => x[0])) { s.solved = true; if (!s.revealed) remember(TASKS[run.cur].id); }
+    if (r.checks.every((x) => x[0])) { s.solved = true; if (!s.revealed) remember(run.tasks[run.cur].id); }
     renderList(); renderTask();
   }
   function resetTask() {
-    run.slots[run.cur] = newSlot(TASKS[run.cur]);
+    run.slots[run.cur] = newSlot(run.tasks[run.cur]);
     greet(run.cur);
     open(run.cur);
   }
   function greet(i) {
-    run.slots[i].log.push({ note: true, text: `Це симулятор: кластер існує лише в пам’яті цієї вкладки.\nПочни так само, як на іспиті: ssh ${TASKS[i].host}\nСписок команд: help` });
+    run.slots[i].log.push({ note: true, text: `Це симулятор: кластер існує лише в пам’яті цієї вкладки.\nПочни так само, як на іспиті: ssh ${run.tasks[i].host}\nСписок команд: help` });
   }
 
   // ---------- час і фінал ----------
@@ -159,7 +178,7 @@
     clearInterval(timer);
     run.finished = true;
     let total = 0;
-    $('resRows').replaceChildren(...TASKS.map((t, i) => {
+    $('resRows').replaceChildren(...run.tasks.map((t, i) => {
       const r = score(i);
       const s = run.slots[i];
       s.checks = r.checks;
@@ -168,7 +187,7 @@
       total += r.pts;
       const li = document.createElement('li');
       li.className = s.solved ? 'ok' : 'no';
-      li.textContent = `${t.title}: ${Math.round(r.pts)} з ${t.weight}`;
+      li.textContent = `${t.title}: ${Math.round(r.pts)} з ${Math.round(share(t, run.tasks))}`;
       return li;
     }));
     $('resScore').textContent = `${Math.round(total)}%`;
@@ -188,8 +207,9 @@
     }));
   }
   function start(exam, first = 0) {
-    run = { exam, started: Date.now(), finished: false, cur: 0, slots: TASKS.map(newSlot) };
-    TASKS.forEach((_, i) => greet(i));
+    const tasks = exam ? pickExam() : TASKS;
+    run = { exam, started: Date.now(), finished: false, cur: 0, tasks, slots: tasks.map(newSlot) };
+    tasks.forEach((_, i) => greet(i));
     $('intro').hidden = true;
     $('result').hidden = true;
     $('lab').hidden = false;
@@ -207,7 +227,7 @@
   // ---------- події ----------
   $('goTrain').onclick = () => start(false);
   $('goExam').onclick = () => start(true);
-  $('goExam').textContent = `Іспит на ${LIMIT / 60} хв`;
+  $('goExam').textContent = `Іспит на ${MINUTES / 60} години`;
   $('bCheck').onclick = check;
   $('bHint').onclick = () => { slot().hint = true; renderTask(); };
   $('bSol').onclick = () => { slot().revealed = true; renderTask(); };
