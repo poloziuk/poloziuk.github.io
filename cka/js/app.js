@@ -102,6 +102,8 @@
       return li;
     }));
   }
+  // Тема карти для завдання: спершу та, де воно основне.
+  const topicOf = (t) => { const fit = window.CKA_SKILLS.flatMap((d) => d.items.map((s) => [d, s])).filter(([, s]) => s.tasks.includes(t.id)); return (fit.find(([, s]) => s.tasks[0] === t.id) || fit[0])[1].id; };
   function renderTask() {
     const t = TASKS[run.cur], s = slot();
     const free = !run.exam || run.finished;
@@ -110,6 +112,7 @@
     $('tHost').textContent = `ssh ${t.host}`;
     $('tText').innerHTML = t.text.map((p) => `<p>${p}</p>`).join('');
     $('tools').hidden = !free;
+    $('bLearn').href = `learn.html?t=${topicOf(t)}`;
     $('hint').hidden = !(free && s.hint);
     $('hint').innerHTML = t.hint;
     $('checks').hidden = !(free && s.checks);

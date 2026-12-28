@@ -31,6 +31,7 @@
     Gateway: ['gateways', ['gtw'], true, 'gateway.networking.k8s.io/v1'],
     HTTPRoute: ['httproutes', [], true, 'gateway.networking.k8s.io/v1'],
     HorizontalPodAutoscaler: ['horizontalpodautoscalers', ['hpa'], true, 'autoscaling/v2'],
+    PodDisruptionBudget: ['poddisruptionbudgets', ['pdb'], true, 'policy/v1'],
     PriorityClass: ['priorityclasses', ['pc'], false, 'scheduling.k8s.io/v1'],
     CustomResourceDefinition: ['customresourcedefinitions', ['crd', 'crds'], false, 'apiextensions.k8s.io/v1'],
     Backup: ['backups', [], true, 'ops.lab.example/v1', 'backups.ops.lab.example'], // останнє поле: CRD, без якого цього типу немає
@@ -80,8 +81,8 @@
       if (kind === 'PersistentVolume' || kind === 'EndpointSlice') return this.list(kind, ns).find((p) => p.metadata.name === name || p.metadata.labels?.['kubernetes.io/service-name'] === name);
       return this.w.objs[this.key(kind, ns, name)];
     }
-    age(key) {
-      const t = this.w.created[key];
+    age(key) { return this.since(this.w.created[key]); }
+    since(t) {
       if (!t) return '14d';
       const s = Math.max(1, Math.floor((Date.now() - t) / 1000));
       return s < 120 ? `${s}s` : `${Math.floor(s / 60)}m`;
@@ -123,8 +124,10 @@
       for (const d of this.raw('Deployment', ns)) {
         const k = this.key('Deployment', d.metadata.namespace, d.metadata.name);
         const make = (tpl, n, age) => Array.from({ length: n }, (_, i) => {
-          const h = hash(JSON.stringify(tpl));
-          return { apiVersion: 'v1', kind: 'Pod', metadata: { name: `${d.metadata.name}-${h.slice(0, 9)}-${hash(h + i).slice(0, 5)}`, namespace: d.metadata.namespace, labels: { ...tpl.metadata.labels, 'pod-template-hash': h.slice(0, 9) } }, spec: tpl.spec, _age: age, _owned: true };
+          const h = hash(JSON.stringify(tpl)), base = `${d.metadata.name}-${h.slice(0, 9)}-`;
+          let end = hash(h + i).slice(0, 5), t; // виселений под отримує наступника з новим ім’ям
+          for (let g; (g = this.w.gone?.[`${d.metadata.namespace}/${base}${end}`]); end = hash(end + i).slice(0, 5)) t = g;
+          return { apiVersion: 'v1', kind: 'Pod', metadata: { name: base + end, namespace: d.metadata.namespace, labels: { ...tpl.metadata.labels, 'pod-template-hash': h.slice(0, 9) } }, spec: tpl.spec, _age: t ? this.since(t) : age, _owned: true };
         });
         const cur = d.spec.template;
         const n = d.spec.replicas ?? 1;
@@ -451,8 +454,9 @@
           if (!n) die('error: resource(s) were provided, but no name was specified');
           const o = cl.find(k, dns, n) || die(`Error from server (NotFound): ${plural(k)} "${n}" not found`);
           if (['Node', 'Namespace'].includes(k)) die(`error: видаляти ${plural(k)} у цьому завданні не потрібно`);
+          if (o._owned && cl.w.bound) cl.lose([o]);
           delete cl.w.objs[cl.key(k, dns, n)];
-          return `${full(k)} "${n}" deleted${o._owned ? '\n# Deployment одразу створив такий самий под' : ''}`;
+          return `${full(k)} "${n}" deleted${o._owned ? (cl.w.bound ? '\n# Deployment одразу створив новий под' : '\n# Deployment одразу створив такий самий под') : ''}`;
         }).join('\n');
       }
 
@@ -844,7 +848,7 @@
     words() {
       const base = ['kubectl', 'ssh', 'exit', 'sudo', 'systemctl', 'journalctl', 'vim', 'cat', 'help', 'clear', 'get', 'describe', 'create', 'apply', 'delete', 'edit', 'scale', 'rollout', 'history', 'undo', 'status', 'restart', 'enable', 'start', 'set', 'image', 'resources', 'auth', 'can-i', 'exec', 'logs', 'run',
         'pods', 'nodes', 'deployment', 'service', 'namespace', 'serviceaccount', 'role', 'rolebinding', 'networkpolicy', 'pvc', 'storageclass', 'kubelet', '--dry-run=client', '--namespace', '--replicas=', '--image=', '--requests=', '--serviceaccount=', '--verb=', '--resource=', '--role=', '--show-labels', '--all-namespaces',
-        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', '--create-namespace', '--version', '--set'];
+        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', '--delete-emptydir-data', 'pdb', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', '--create-namespace', '--version', '--set'];
       const files = this.host === 'base' ? [] : Object.keys(this.files).flatMap((p) => [p, p.split('/').pop()]);
       const objs = this.host === this.w.ctx ? [...Object.values(this.w.objs), ...this.cl.pods()].map((o) => o.metadata.name) : [];
       return [...new Set([...base, ...Object.keys(this.w.hosts), ...files, ...objs])];

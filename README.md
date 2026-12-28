@@ -8,11 +8,12 @@
 /assets/          спільні стилі й іконка для головної та каталогів
 /debug/           Debug Challenge: каталог сценаріїв
 /debug/play.html  гра; сценарій обирається через ?s=<id>
-/cka/             CKA Practice: 15 завдань у симуляторі термінала
+/cka/             CKA Practice: 16 завдань у симуляторі термінала
 /cka/map.html     карта тем іспиту з позначками прогресу
+/cka/learn.html   конспекти тем; тема обирається через ?t=<id>
 ```
 
-Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice завдання лежать у `cka/js/tasks.js` і `tasks-more.js`; ядро симулятора в `kube.js`, DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`, а планувальник, HPA, CRD і crictl у `workloads.js`. Теми карти описані в `skills.js`. Прогрес зберігається лише в localStorage (`cka.solved`, `cka.map`). Умови мають бути власними: правила іспиту забороняють поширювати його питання.
+Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice завдання лежать у `cka/js/tasks.js` і `tasks-more.js`; ядро симулятора в `kube.js`, DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`, а планувальник, PodDisruptionBudget, HPA, CRD і crictl у `workloads.js`. Теми карти описані в `skills.js`, конспекти до них у `lessons.js` і `lessons-more.js` (розмітка пояснена на початку файлу). Прогрес зберігається лише в localStorage (`cka.solved`, `cka.map`). Умови мають бути власними: правила іспиту забороняють поширювати його питання.
 
 Новий проєкт = нова папка в корені (наприклад, `/payments/`) + картка на головній.
 

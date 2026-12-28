@@ -1,4 +1,4 @@
-/* Завдання CKA Practice, друга частина: API-сервер, CRD, планування, HPA, пріоритети. Умови власні. */
+/* Завдання CKA Practice, друга частина: API-сервер, CRD, звільнення ноди, планування, HPA, пріоритети. Умови власні. */
 (function () {
   const { ns, node, pod, world } = window.CKA_LIB;
   const { cpu } = window.KubeSim;
@@ -61,6 +61,36 @@
 
   const add = [
     {
+      after: 'upgrade', id: 'drain', weight: 4, domain: 'Cluster Architecture', title: 'Нода йде на ремонт', host: 'lab-drain', minutes: 7,
+      text: [
+        'На <code>worker-1</code> мінятимуть диск. Звільни ноду від подів і залиш її закритою для нових. Поди DaemonSet можуть лишитися.',
+        'На ній працює кошик магазину: Deployment <code>cart</code> у namespace <code>shop</code>. Увесь час мають працювати щонайменше <code>2</code> його поди, за цим стежить PodDisruptionBudget <code>cart</code>.',
+        'PodDisruptionBudget не змінюй і не видаляй. У томі <code>emptyDir</code> лежить лише кеш, його можна втратити.',
+      ],
+      world: () => {
+        const proxy = (id, on) => { const p = pod(`kube-proxy-${id}`, 'kube-system', { 'k8s-app': 'kube-proxy' }, 'registry.k8s.io/kube-proxy:v1.37.0'); p.metadata.ownerReferences = [{ apiVersion: 'apps/v1', kind: 'DaemonSet', name: 'kube-proxy' }]; p.spec.nodeName = on; return p; };
+        return world('lab-drain', [
+          ns('shop'), proxy('4tq8z', 'cp-1'), proxy('h2c7n', 'worker-1'), proxy('w9k5d', 'worker-2'),
+          deploy('cart', 'shop', 2, { containers: [{ name: 'cart', image: 'nginx:1.29', resources: { requests: { cpu: '500m' } }, volumeMounts: [{ name: 'cache', mountPath: '/var/cache/cart' }] }], volumes: [{ name: 'cache', emptyDir: {} }] }),
+          { apiVersion: 'policy/v1', kind: 'PodDisruptionBudget', metadata: { name: 'cart', namespace: 'shop' }, spec: { minAvailable: 2, selector: { matchLabels: { app: 'cart' } } } },
+        ], { sched: true, bound: {}, nodes: [cpNode(), withCpu(node('worker-1'), '4'), withCpu(node('worker-2'), '4')] });
+      },
+      check(c) {
+        const d = c.w.objs['Deployment/shop/cart'], b = c.w.objs['PodDisruptionBudget/shop/cart'];
+        const empty = c.onNode('worker-1').every((p) => p.metadata.ownerReferences?.[0].kind === 'DaemonSet');
+        const up = d ? c.running(d) : 0;
+        return [
+          [!!c.w.objs['Node//worker-1'].spec?.unschedulable, 'worker-1 закрита для нових подів'],
+          [empty && up >= 2, 'На worker-1 лишилися тільки поди DaemonSet, а cart працює на іншій ноді'],
+          [empty && up >= 2 && !c.w.born['Deployment/shop/cart'] && (c.w.low?.['shop/cart'] ?? 2) >= 2, 'Увесь час працювало щонайменше 2 поди cart (якщо ні, почни завдання заново)'],
+          [empty && b?.spec.minAvailable === 2 && !c.w.born['PodDisruptionBudget/shop/cart'] && JSON.stringify(b.spec.selector) === '{"matchLabels":{"app":"cart"}}', 'PodDisruptionBudget не змінено'],
+        ];
+      },
+      hint: 'Подивись на <code>ALLOWED DISRUPTIONS</code> у <code>k get pdb -n shop</code>. Нуль означає, що жоден под зараз не можна виселити. Бюджет вимагає 2 робочі поди, а скільки їх усього? Потрібні прапорці <code>drain</code> підкаже сам у повідомленні про помилку.',
+      solution: 'ssh lab-drain\nk get pods -A -o wide\nk get pdb -n shop\nk scale deploy cart --replicas=3 -n shop\nk get pdb -n shop\nk drain worker-1 --ignore-daemonsets --delete-emptydir-data\nk get pods -n shop -o wide\nk get nodes',
+      why: '<code>drain</code> не видаляє поди напряму, а просить їх виселити, і PodDisruptionBudget може відмовити. Коли реплік рівно стільки, скільки вимагає <code>minAvailable</code>, дозволених виселень нуль, і <code>drain</code> чекатиме без кінця. Третя репліка дає запас. <code>--disable-eviction</code> і ручне видалення подів обходять бюджет, тому сервіс міг би просісти. Після ремонту ноду повертає <code>k uncordon worker-1</code>.',
+    },
+    {
       after: 'dns', id: 'apiserver', weight: 10, domain: 'Troubleshooting', title: 'API-сервер мовчить', host: 'lab-api', minutes: 10,
       text: [
         'Після ручних змін на control plane ноді <code>cp-1</code> перестав працювати API-сервер: будь-яка команда kubectl на <code>lab-api</code> дає <code>connection refused</code>.',
@@ -96,7 +126,7 @@
       why: 'У маніфесті було дві описки: неправильна назва файлу ключа і переставлені цифри в порту etcd (<code>2397</code> замість <code>2379</code>). Другу видно лише після виправлення першої, тому після кожної зміни перечитуй лог. На справжньому кластері kubelet підхоплює новий маніфест не миттєво, зачекай до хвилини.',
     },
     {
-      after: 'kustomize', id: 'crd', weight: 5, domain: 'Cluster Architecture', title: 'Оператор резервних копій', host: 'lab-crd', minutes: 7,
+      after: 'kustomize', id: 'crd', weight: 4, domain: 'Cluster Architecture', title: 'Оператор резервних копій', host: 'lab-crd', minutes: 7,
       text: [
         'У теці <code>/home/candidate/backup-operator</code> лежать маніфести оператора: CRD і Deployment.',
         '1. Встанови CRD та оператор.',

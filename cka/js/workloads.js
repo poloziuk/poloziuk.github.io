@@ -1,7 +1,8 @@
 /* Доповнення до симулятора: планувальник подів із пріоритетами, HPA, CRD, explain, crictl.
- * Планувальник вмикається прапорцем world.sched, щоб прості завдання не залежали від ресурсів нод. */
+ * Планувальник вмикається прапорцем world.sched, щоб прості завдання не залежали від ресурсів нод.
+ * Із world.bound = {} под ще й пам’ятає свою ноду: cordon його не зрушить, потрібне виселення. */
 (function () {
-  const { Cluster, KINDS, COLS, COMMANDS, VERBS, VALIDATE, parseArgs, die, table, hash, matches } = window.KubeSim;
+  const { Cluster, KINDS, COLS, COMMANDS, VERBS, VALIDATE, DESCRIBE, parseArgs, die, table, hash, matches } = window.KubeSim;
   const cpu = (v) => (v === undefined || v === null ? 0 : /m$/.test(String(v)) ? parseInt(v, 10) / 1000 : Number(v));
   const cpuStr = (n) => (Number.isInteger(n) ? String(n) : `${Math.round(n * 1000)}m`);
   const podCpu = (spec) => (spec.containers || []).reduce((s, c) => s + cpu(c.resources?.requests?.cpu ?? c.resources?.limits?.cpu), 0);
@@ -21,8 +22,9 @@
   /* Розкладає поди по нодах: важливіші першими, тому вони витісняють менш важливі, коли бракує CPU. */
   Cluster.prototype.placement = function () {
     const nodes = this.raw('Node').map((n) => ({ n, name: n.metadata.name, free: cpu(n.status?.allocatable?.cpu ?? 4) }));
-    const out = new Map();
-    const pods = this.pods().filter((p) => !this.badImage(p.spec)).map((p, i) => ({ p, i, pr: this.priority(p.spec) })).sort((a, b) => b.pr - a.pr || a.i - b.i);
+    const out = new Map(), bound = this.w.bound;
+    const stays = (p) => (bound?.[`${p.metadata.namespace}/${p.metadata.name}`] ? 1 : 0);
+    const pods = this.pods().filter((p) => !this.badImage(p.spec)).map((p, i) => ({ p, i, pr: this.priority(p.spec) })).sort((a, b) => stays(b.p) - stays(a.p) || b.pr - a.pr || a.i - b.i);
     for (const { p } of pods) {
       const key = `${p.metadata.namespace}/${p.metadata.name}`, need = podCpu(p.spec), why = {};
       const miss = p.spec.priorityClassName && !this.w.objs[`PriorityClass//${p.spec.priorityClassName}`];
@@ -30,6 +32,7 @@
       const ok = nodes.filter(({ n, name, free }) => {
         const no = (r) => { why[r] = (why[r] || 0) + 1; return false; };
         if (p.spec.nodeName) return p.spec.nodeName === name;
+        if (bound?.[key]) return bound[key] === name;
         if (n.spec?.unschedulable) return no('node(s) were unschedulable');
         const bad = (n.spec?.taints || []).find((t) => t.effect !== 'PreferNoSchedule' && !(p.spec.tolerations || []).some((x) => tolerates(t, x)));
         if (bad) return no(`node(s) had untolerated taint(s) {${bad.key}: ${bad.value || ''}}`);
@@ -40,7 +43,9 @@
       ok.sort((a, b) => b.free - a.free);
       ok[0].free -= need;
       out.set(key, { node: ok[0].name, need });
+      if (bound) bound[key] = ok[0].name;
     }
+    if (bound) Object.keys(bound).forEach((k) => { if (!out.has(k)) delete bound[k]; });
     return out;
   };
   Cluster.prototype.nodeFor = function (p) { return p.spec.nodeName || (this.w.sched ? this.placement().get(`${p.metadata.namespace}/${p.metadata.name}`)?.node : null) || 'worker-1'; };
@@ -67,6 +72,55 @@
   };
   COLS.PriorityClass = { head: ['NAME', 'VALUE', 'GLOBAL-DEFAULT', 'PREEMPTIONPOLICY'], row: (c, o) => [o.metadata.name, o.value, String(!!o.globalDefault), o.preemptionPolicy || 'PreemptLowerPriority'] };
 
+  // ---------- виселення і PodDisruptionBudget ----------
+
+  /* w.low пам’ятає найменшу кількість робочих подів кожного Deployment: для завдань, де сервіс не можна зупиняти. */
+  Cluster.prototype.low = function (d, n) { const k = `${d.metadata.namespace}/${d.metadata.name}`, low = (this.w.low = this.w.low || {}); low[k] = Math.min(low[k] ?? Infinity, n); };
+  Cluster.prototype.onNode = function (name) { const at = this.placement(); return this.pods().filter((p) => at.get(`${p.metadata.namespace}/${p.metadata.name}`)?.node === name); };
+  /* Прибирає поди одночасно. Deployment одразу створює наступників, а планувальник шукає їм ноду. */
+  Cluster.prototype.lose = function (pods) {
+    this.raw('Deployment').forEach((d) => {
+      const n = pods.filter((p) => p.metadata.namespace === d.metadata.namespace && matches(d.spec.selector, p.metadata.labels) && this.podStatus(p)[0] === 'Running').length;
+      if (n) this.low(d, this.running(d) - n);
+    });
+    pods.forEach((p) => {
+      const k = `${p.metadata.namespace}/${p.metadata.name}`;
+      if (p._owned) (this.w.gone = this.w.gone || {})[k] = Date.now(); else delete this.w.objs[`Pod/${k}`];
+    });
+    this.placement();
+  };
+  const covers = (b, p) => !!b.spec.selector && p.metadata.namespace === b.metadata.namespace && matches(b.spec.selector, p.metadata.labels);
+  Cluster.prototype.pdb = function (b) {
+    const { minAvailable: min, maxUnavailable: max } = b.spec;
+    const pods = this.pods(b.metadata.namespace).filter((p) => covers(b, p)), total = pods.length;
+    const count = (v) => (/%$/.test(String(v)) ? Math.ceil(total * parseInt(v, 10) / 100) : Number(v));
+    const healthy = pods.filter((p) => this.podStatus(p)[0] === 'Running').length;
+    const want = min !== undefined ? count(min) : max !== undefined ? Math.max(0, total - count(max)) : total;
+    return { total, healthy, want, allowed: Math.max(0, healthy - want) };
+  };
+  /* Виселяє поди по одному, як Eviction API. Повертає рядки виводу і поди, які не пустив бюджет. */
+  Cluster.prototype.evict = function (pods) {
+    const lines = [], stuck = [];
+    pods.forEach((p) => {
+      const id = `${p.metadata.namespace}/${p.metadata.name}`;
+      lines.push(`evicting pod ${id}`);
+      if (this.raw('PodDisruptionBudget').some((b) => covers(b, p) && this.pdb(b).allowed < 1)) {
+        stuck.push(id);
+        lines.push(`error when evicting pods/"${p.metadata.name}" -n "${p.metadata.namespace}" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.`);
+      } else { this.lose([p]); lines.push(`pod/${p.metadata.name} evicted`); }
+    });
+    return { lines, stuck };
+  };
+  VALIDATE.PodDisruptionBudget = (o, { inv, strict }) => {
+    const s = o.spec || inv('spec', 'Required value');
+    strict(s, ['minAvailable', 'maxUnavailable', 'selector', 'unhealthyPodEvictionPolicy'], 'spec');
+    strict(s.selector, ['matchLabels', 'matchExpressions'], 'spec.selector');
+    if (s.minAvailable !== undefined && s.maxUnavailable !== undefined) inv('spec', 'Invalid value: minAvailable and maxUnavailable cannot be both set');
+    ['minAvailable', 'maxUnavailable'].forEach((k) => { if (s[k] !== undefined && !(Number.isInteger(s[k]) && s[k] >= 0) && !/^\d{1,3}%$/.test(String(s[k]))) inv(`spec.${k}`, `Invalid value: "${s[k]}": має бути невід’ємним цілим числом або відсотком`); });
+  };
+  COLS.PodDisruptionBudget = { head: ['NAME', 'MIN AVAILABLE', 'MAX UNAVAILABLE', 'ALLOWED DISRUPTIONS', 'AGE'], row: (c, b) => [b.metadata.name, b.spec.minAvailable ?? 'N/A', b.spec.maxUnavailable ?? 'N/A', c.pdb(b).allowed, c.age(c.key('PodDisruptionBudget', b.metadata.namespace, b.metadata.name))] };
+  DESCRIBE.PodDisruptionBudget = (c, b) => { const s = c.pdb(b); return ['Status:', `    Allowed disruptions:  ${s.allowed}`, `    Current:              ${s.healthy}`, `    Desired:              ${s.want}`, `    Total:                ${s.total}`]; };
+
   // ---------- HPA ----------
 
   const hpaTarget = (cl, h) => (h.spec.scaleTargetRef.kind === 'Deployment' ? cl.w.objs[`Deployment/${h.metadata.namespace}/${h.spec.scaleTargetRef.name}`] : null);
@@ -78,6 +132,9 @@
   };
   Cluster.prototype.reconcile = function () {
     this.raw('HorizontalPodAutoscaler').forEach((h) => { const d = hpaTarget(this, h); if (d) d.spec.replicas = Math.min(h.spec.maxReplicas, Math.max(h.spec.minReplicas ?? 1, d.spec.replicas ?? 1)); });
+    if (!this.w.bound) return;
+    this.placement();
+    this.raw('Deployment').forEach((d) => this.low(d, d.spec.replicas ?? 1));
   };
   VALIDATE.HorizontalPodAutoscaler = (o, { inv, strict, arr }) => {
     const s = o.spec || inv('spec', 'Required value');

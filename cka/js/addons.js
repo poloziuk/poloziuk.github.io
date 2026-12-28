@@ -203,6 +203,7 @@
 
   const nodeOf = (cl, pos) => cl.w.objs[`Node//${(pos[1] || die('error: USAGE: cordon|drain|uncordon NODE')).replace(/^nodes?\//, '')}`] || die(`Error from server (NotFound): nodes "${pos[1]}" not found`);
   function setCordon(cl, n, on) {
+    if (cl.w.bound) cl.placement(); // нові поди встигають отримати ноду до зміни
     const was = !!n.spec?.unschedulable;
     n.spec = { ...n.spec };
     if (on) n.spec.unschedulable = true; else { delete n.spec.unschedulable; delete (cl.w.drained || {})[n.metadata.name]; }
@@ -211,12 +212,29 @@
   VERBS.cordon = (cl, { pos }) => setCordon(cl, nodeOf(cl, pos), true);
   VERBS.uncordon = (cl, { pos }) => setCordon(cl, nodeOf(cl, pos), false);
   VERBS.drain = (cl, { pos, f }) => {
+    if (f('dry-run') !== undefined) die('error: у симуляторі drain не має --dry-run');
     const n = nodeOf(cl, pos), name = n.metadata.name;
     const msg = setCordon(cl, n, true);
     const ds = cl.raw('Pod').filter((p) => p.spec.nodeName === name && p.metadata.ownerReferences?.[0].kind === 'DaemonSet').map((p) => `${p.metadata.namespace}/${p.metadata.name}`);
-    if (ds.length && !f('ignore-daemonsets')) die(`${msg}\nerror: unable to drain node "${name}" due to error: cannot delete DaemonSet-managed Pods (use --ignore-daemonsets to ignore): ${ds.join(', ')}`);
+    const rest = cl.w.bound ? cl.onNode(name).filter((p) => p.metadata.ownerReferences?.[0].kind !== 'DaemonSet') : [];
+    const ids = (test) => rest.filter(test).map((p) => `${p.metadata.namespace}/${p.metadata.name}`).join(', ');
+    const local = ids((p) => (p.spec.volumes || []).some((v) => 'emptyDir' in v)), bare = ids((p) => !p._owned);
+    const no = [
+      ds.length && !f('ignore-daemonsets') && `cannot delete DaemonSet-managed Pods (use --ignore-daemonsets to ignore): ${ds.join(', ')}`,
+      local && !f('delete-emptydir-data') && `cannot delete Pods with local storage (use --delete-emptydir-data to override): ${local}`,
+      bare && !f('force') && `cannot delete Pods that declare no controller (use --force to override): ${bare}`,
+    ].filter(Boolean);
+    if (no.length) die(`${msg}\nerror: unable to drain node "${name}" due to error: ${no.length > 1 ? `[${no.join(', ')}]` : no[0]}`);
+    const head = msg + (ds.length ? `\nWarning: ignoring DaemonSet-managed Pods: ${ds.join(', ')}` : '');
+    const out = [head];
+    if (f('disable-eviction')) { cl.lose(rest); rest.forEach((p) => out.push(`pod/${p.metadata.name} deleted`)); }
+    else {
+      const { lines, stuck } = cl.evict(rest);
+      out.push(...lines);
+      if (stuck.length) die([...out, '# симулятор не чекає: справжній drain повторював би спробу кожні 5 секунд, доки не натиснеш Ctrl+C'].join('\n'));
+    }
     (cl.w.drained = cl.w.drained || {})[name] = true;
-    return `${msg}${ds.length ? `\nWarning: ignoring DaemonSet-managed Pods: ${ds.join(', ')}` : ''}\nnode/${name} drained`;
+    return [...out, `node/${name} drained`].join('\n');
   };
 
   // ---------- kustomize ----------

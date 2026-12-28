@@ -2,24 +2,13 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
-  const LEVELS = ['Ще не вчив', 'Вчу', 'Вмію'];
   const DOMAINS = window.CKA_SKILLS;
   const ALL = DOMAINS.flatMap((d) => d.items.map((s) => Object.assign(s, { domain: d })));
   ALL.forEach((s, i) => { s.n = i + 1; });
   const by = (id) => ALL.find((s) => s.id === id);
   const task = (id) => window.CKA_TASKS.find((t) => t.id === id);
 
-  const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
-  let marks = load('cka.map');
-  const solved = load('cka.solved');
-  const save = () => { try { localStorage.setItem('cka.map', JSON.stringify(marks)); } catch (e) { /* сховище вимкнене */ } };
-
-  /* Власна позначка важливіша. Без неї рівень дають розв’язані завдання. */
-  function level(s) {
-    if ([0, 1, 2].includes(marks[s.id])) return marks[s.id];
-    const done = s.tasks.filter((t) => solved[t]).length;
-    return !done ? 0 : done === s.tasks.length ? 2 : 1;
-  }
+  const { LEVELS, solved, level, mark, reset } = window.CKA_PROGRESS;
   const progress = (d) => d.items.reduce((a, s) => a + level(s), 0) / (d.items.length * 2);
   const total = () => Math.round(DOMAINS.reduce((a, d) => a + d.weight * progress(d), 0));
   function suggestion() {
@@ -80,6 +69,9 @@
     box.push(h('div', 'meta', `${s.n} · ${s.domain.name} · ${s.domain.weight}%`), h('h2', '', s.name), h('p', '', s.know), h('pre', '', s.cmd));
     if (s.after) { const p = h('p'); const b = h('button', 'link', by(s.after).name); b.type = 'button'; b.dataset.id = s.after; p.append('Спершу варто: ', b); box.push(p); }
     const links = h('div', 'side-links');
+    const learn = link(`learn.html?t=${s.id}`, 'Відкрити конспект →');
+    learn.className = 'btn btn-primary';
+    box.push(learn);
     s.tasks.forEach((id) => links.append(link(`./?task=${id}`, `${solved[id] ? '✔' : '▶'} Завдання: ${task(id).title}`)));
     links.append(link(s.doc, 'Документація ↗', true));
     if (!s.tasks.length) links.prepend(h('span', 'meta', 'Завдання на сайті ще немає, потренуйся у справжньому кластері.'));
@@ -115,8 +107,8 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.id) pick(b.dataset.id);
-    else { const n = Number(b.dataset.level); marks[cur.id] = n; save(); draw(); $('side').querySelector(`[data-level="${n}"]`).focus(); }
+    else { const n = Number(b.dataset.level); mark(cur.id, n); draw(); $('side').querySelector(`[data-level="${n}"]`).focus(); }
   };
-  $('reset').onclick = () => { if (confirm('Прибрати всі твої позначки? Розв’язані завдання залишаться.')) { marks = {}; save(); draw(); } };
+  $('reset').onclick = () => { if (confirm('Прибрати всі твої позначки? Розв’язані завдання залишаться.')) { reset(); draw(); } };
   draw();
 })();

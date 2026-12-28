@@ -96,7 +96,7 @@
       why: 'Поломок дві. У <code>Corefile</code> була описка <code>forwrad</code>, тому CoreDNS падав одразу після старту. А selector сервісу <code>kube-dns</code> шукав мітку <code>core-dns</code>, хоча на подах стоїть <code>kube-dns</code>. Після першого виправлення поди вже зелені, але DNS ще мовчить, тож завжди перевіряй результат до кінця. ConfigMap і сервіс можна правити й через <code>k edit</code>.',
     },
     {
-      id: 'rbac', weight: 5, domain: 'Cluster Architecture', title: 'Доступ для бота звітів', host: 'lab-rbac', minutes: 6,
+      id: 'rbac', weight: 4, domain: 'Cluster Architecture', title: 'Доступ для бота звітів', host: 'lab-rbac', minutes: 6,
       text: [
         'У namespace <code>analytics</code>:',
         '1. Створи ServiceAccount <code>report-bot</code>.',
@@ -161,7 +161,7 @@
       why: 'kubelet не може бути новішим за API-сервер, тому control plane оновлюється першим. <code>k get nodes</code> показує версію запущеного kubelet, а не встановленого пакета: без <code>systemctl restart kubelet</code> там лишиться стара. І найчастіше забувають саме <code>uncordon</code>.',
     },
     {
-      id: 'helm', weight: 5, domain: 'Cluster Architecture', title: 'Застосунок через Helm', host: 'lab-helm', minutes: 7,
+      id: 'helm', weight: 4, domain: 'Cluster Architecture', title: 'Застосунок через Helm', host: 'lab-helm', minutes: 7,
       text: [
         '1. Додай Helm-репозиторій <code>https://charts.lab.example/stable</code> під назвою <code>lab</code>.',
         '2. Встанови з нього chart <code>web-gate</code> версії <code>2.3.1</code> (це не найновіша) як реліз <code>gate</code> у новий namespace <code>edge</code>. Кількість реплік: <code>3</code>, решта значень стандартні.',
@@ -202,7 +202,7 @@
       why: 'Без <code>--version</code> Helm бере найновіший chart. А якщо помилитися в назві параметра, наприклад <code>--set replicas=3</code>, Helm зазвичай не скаже ні слова: значення просто не подіє. Тому спершу <code>helm show values</code>, а після встановлення перевірка.',
     },
     {
-      id: 'kustomize', weight: 5, domain: 'Cluster Architecture', title: 'Одна база, інше середовище', host: 'lab-kust', minutes: 8,
+      id: 'kustomize', weight: 4, domain: 'Cluster Architecture', title: 'Одна база, інше середовище', host: 'lab-kust', minutes: 8,
       text: [
         'У теці <code>/home/candidate/shop/base</code> лежить готова база Kustomize для застосунку <code>web</code>.',
         'Створи оверлей <code>/home/candidate/shop/overlays/prod</code>, який бере цю базу і змінює:',
