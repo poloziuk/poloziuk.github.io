@@ -5,8 +5,8 @@
   const AREAS = window.INFRA_AREAS, ALL = window.INFRA_TOPICS, TASKS = window.INFRA_TASKS;
   const { LEVELS, solved, level, mark, reset } = window.INFRA_PROGRESS;
   const TIERS = [
-    ['Основа', 'На цьому тримається решта', ['linux', 'net', 'bash', 'py']],
-    ['Платформа', 'Сервери, хмара й кластер як код', ['cloud', 'tf', 'auto', 'k8s']],
+    ['Основа', 'На цьому тримається решта', ['linux', 'net', 'git', 'bash', 'py']],
+    ['Платформа', 'Сервери, хмара й кластер як код', ['docker', 'k8s', 'cloud', 'tf', 'auto']],
     ['Доставка й надійність', 'Зміни виходять часто, збої видно одразу', ['cicd', 'obs']],
   ];
   const ICONS = { // 24×24, лише контур
@@ -14,6 +14,8 @@
     net: 'M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM10.5 7.6 6.5 16.4M13.5 7.6l4 8.8M8 19h8',
     bash: 'M4 6l6 6-6 6M12 19h8',
     py: 'M8 4c-3 0-3 2-3 4s0 4-3 4c3 0 3 2 3 4s0 4 3 4M16 4c3 0 3 2 3 4s0 4 3 4c-3 0-3 2-3 4s0 4-3 4',
+    git: 'M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
+    docker: 'M3 11h4v4H3zM7 11h4v4H7zM11 11h4v4h-4zM7 7h4v4H7zM11 7h4v4h-4zM2 15h20c0 4-4 6-9 6s-10-1-11-6z',
     cloud: 'M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9.5 4.8 4.8 0 0 1 17.5 19z',
     tf: 'M12 2l9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5',
     auto: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',

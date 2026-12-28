@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Infra Engineer: карта підготовки</title>
-  <meta name="description" content="Карта тем для ролі інфраструктурного інженера, конспекти й завдання з Terraform, AWS, Linux, мереж, bash, Python, CI/CD, моніторингу й Ansible у симуляторі.">
+  <meta name="description" content="Карта тем для ролі інфраструктурного інженера, конспекти й завдання з Terraform, AWS, Linux, мереж, bash, Python, Git, Docker, CI/CD, моніторингу й Ansible у симуляторі.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/site.css">
   <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
     </nav>
     <header class="map-head">
       <h1>Шлях до інфраструктурного інженера</h1>
-      <p class="lead">Десять напрямів ролі як дерево навичок: лінії показують, що після чого вчити. Натисни на тему, щоб побачити головне. До дев’яти є конспекти й завдання в терміналі, десятий, Kubernetes, закриває <a href="../cka/">підготовка до CKA</a>.</p>
+      <p class="lead">Дванадцять напрямів ролі як дерево навичок: лінії показують, що після чого вчити. Натисни на тему, щоб побачити головне. До одинадцяти є конспекти й завдання в терміналі, дванадцятий, Kubernetes, закриває <a href="../cka/">підготовка до CKA</a>.</p>
       <div class="modes">
         <a class="btn btn-primary" href="lab.html">Завдання</a>
         <a class="btn" href="learn.html">Конспекти</a>
@@ -31,7 +31,7 @@
       <div class="section-head"><h2>Завдання</h2><span id="count"></span></div>
       <div id="tasks"></div>
     </section>
-    <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжніх серверів, акаунтів і репозиторіїв він не торкається, а bash, Python, git, GitHub Actions, Prometheus і Ansible мають лише найпотрібніші можливості. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp, AWS, GitHub, Prometheus чи Red Hat.</p>
+    <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжніх серверів, акаунтів і репозиторіїв він не торкається, а bash, Python, git, Docker, GitHub Actions, Prometheus і Ansible мають лише найпотрібніші можливості. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp, AWS, GitHub, Prometheus чи Red Hat.</p>
     <footer class="footer"><a href="../">← На головну</a><a href="learn.html">Усі конспекти</a><a href="https://developer.hashicorp.com/terraform" target="_blank" rel="noopener noreferrer">Документація Terraform</a><a href="https://docs.aws.amazon.com/" target="_blank" rel="noopener noreferrer">Документація AWS</a><a href="https://docs.github.com/en/actions" target="_blank" rel="noopener noreferrer">Документація GitHub Actions</a></footer>
   </div>
   <script src="js/hcl.js"></script>
@@ -44,9 +44,11 @@
   <script src="js/python.js"></script>
   <script src="js/pylib.js"></script>
   <script src="js/ci.js"></script>
+  <script src="js/git.js"></script>
   <script src="js/obs.js"></script>
   <script src="js/jinja.js"></script>
   <script src="js/ansible.js"></script>
+  <script src="js/docker.js"></script>
   <script src="js/tasks.js"></script>
   <script src="js/tasks-aws.js"></script>
   <script src="js/tasks-linux.js"></script>
@@ -55,6 +57,8 @@
   <script src="js/tasks-ci.js"></script>
   <script src="js/tasks-obs.js"></script>
   <script src="js/tasks-ansible.js"></script>
+  <script src="js/tasks-git.js"></script>
+  <script src="js/tasks-docker.js"></script>
   <script src="js/topics.js"></script>
   <script src="js/progress.js"></script>
   <script src="js/map.js"></script>

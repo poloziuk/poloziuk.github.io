@@ -82,6 +82,7 @@ button { font: inherit; }
 .lane { --c: var(--accent); position: relative; display: grid; grid-template-columns: 148px minmax(0, 1fr); padding: 16px 18px 16px 0; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: radial-gradient(420px 200px at 74px 50%, color-mix(in srgb, var(--c) 13%, transparent), transparent), radial-gradient(#ffffff0b 1px, transparent 1.3px) 0 0 / 22px 22px, var(--panel); }
 .a-linux { --c: #f5b84f; } .a-net { --c: #5ad1e6; } .a-bash { --c: #7ee081; } .a-py { --c: #ffd95e; }
 .a-cloud { --c: #ff9d5c; } .a-tf { --c: #a78bfa; } .a-auto { --c: #ff7285; } .a-k8s { --c: #6c9bff; }
+.a-git { --c: #f4795b; } .a-docker { --c: #4aa8ff; }
 .a-cicd { --c: #4fd6b8; } .a-obs { --c: #f08fd0; }
 .hub { position: absolute; left: 0; width: 148px; text-align: center; transform: translateY(-36px); }
 .hub svg { display: block; width: 72px; height: 72px; margin: 0 auto 2px; overflow: visible; }

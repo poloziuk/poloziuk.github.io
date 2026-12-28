@@ -42,7 +42,7 @@
   function dns(m, name, type, server) { // одна відповідь сервера, із проходом по CNAME
     const w = m.w, s = server || ns(m); if (!s) return { s: 'fail' };
     if (!own(m, s) && way(w, m, s).s !== 'ok' && !(w.dns?.[s] && way(w, m, s).s !== 'unreach')) return { s: 'fail', server: s };
-    const z = w.dns?.[s]; if (!z) return { s: 'fail', server: s };
+    const z = (s === '127.0.0.11' && m.zone) || w.dns?.[s]; /* 127.0.0.11: DNS усередині мережі Docker */ if (!z) return { s: 'fail', server: s };
     const out = []; let n = name.replace(/\.$/, '');
     for (let i = 0; i < 6; i++) { const rs = z[n]; if (!rs) return { s: out.length ? 'ok' : 'nx', out, server: s }; const hit = rs.filter((r) => r.type === type); if (hit.length) { out.push(...hit.map((r) => ({ name: n, ...r }))); break; } const cn = rs.find((r) => r.type === 'CNAME'); if (!cn) break; out.push({ name: n, ...cn }); n = cn.value.replace(/\.$/, ''); }
     return { s: 'ok', out, server: s };

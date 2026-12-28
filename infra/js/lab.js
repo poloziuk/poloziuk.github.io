@@ -12,7 +12,7 @@
     const x = { log: [], hist: [], hi: 0, hint: false, open: false, done: false, checks: null };
     const w = t.world();
     x.sh = new (w.box ? Box : Shell)(w, openEditor);
-    x.log.push({ note: true, text: `Це симулятор: ${w.box ? 'машина існує' : 'хмара існує'} лише в пам’яті цієї вкладки.\n${t.id.startsWith('ci-') ? 'Ти вже в локальному репозиторії. Почни з ls -a, cat і gh run view.' : t.id.startsWith('ob-') ? 'Почни з команд, названих у завданні. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : t.id.startsWith('an-') ? 'Ти на машині з Ansible. Почни з ls -R. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : t.id.startsWith('aws-') ? 'Почни з описаного в завданні: aws ec2 describe-…, aws iam list-…' : w.box ? 'Почни з ls. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : 'Почни з ls і terraform init або plan.'} Список команд: help` });
+    x.log.push({ note: true, text: `Це симулятор: ${w.box ? 'машина існує' : 'хмара існує'} лише в пам’яті цієї вкладки.\n${t.id.startsWith('ci-') ? 'Ти вже в локальному репозиторії. Почни з ls -a, cat і gh run view.' : t.id.startsWith('gt-') ? 'Ти вже в репозиторії. Почни з git status і git log --oneline --graph --all.' : t.id.startsWith('dk-') ? 'Docker уже працює. Почни з ls, docker ps -a і docker images.' : t.id.startsWith('ob-') ? 'Почни з команд, названих у завданні. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : t.id.startsWith('an-') ? 'Ти на машині з Ansible. Почни з ls -R. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : t.id.startsWith('aws-') ? 'Почни з описаного в завданні: aws ec2 describe-…, aws iam list-…' : w.box ? 'Почни з ls. Файл відкриває vim, далі Ctrl+S і Esc у редакторі.' : 'Почни з ls і terraform init або plan.'} Список команд: help` });
     return x;
   }
 
@@ -60,7 +60,7 @@
   function closeEditor() { editing = null; $('editor').hidden = true; $('cmd').focus(); }
   function saveEditor() {
     if (!editing) return;
-    const msg = editing.save($('edText').value);
+    const job = editing, msg = job.save($('edText').value) || job.done;
     closeEditor();
     if (msg) say(msg);
   }

@@ -477,7 +477,8 @@
   BIN.nproc = (c) => c.out(`${c.m.cpus || 2}\n`);
   BIN.which = (c) => { const n = c.a[0]; const p = ['/usr/local/bin', '/opt/bin'].find((d) => c.m.fs[`${d}/${n}`]); if (p) c.out(`${p}/${n}\n`); else if (BIN[n] && !(c.m.lacks || []).includes(n)) c.out(`/usr/bin/${n}\n`); else return 1; return 0; };
   BIN.timeout = (c) => { const { rest } = flags(c.a, ['s', 'k']); const s = c.sh.sub(); s.io = { in: c.in, out: c.out, err: c.err }; const t0 = c.m.now; const st = s.call(rest[1], rest.slice(2)); return c.m.now - t0 > parseFloat(rest[0]) * 1000 ? 124 : st; };
-  BIN.nohup = BIN.nice = BIN.ionice = BIN.time = (c) => { const { rest } = flags(c.a, ['n', 'c']); const s = c.sh.sub(); s.io = { in: c.in, out: c.out, err: c.err }; return s.call(rest[0], rest.slice(1)); };
+  BIN.nohup = BIN.nice = BIN.ionice = (c) => { const { rest } = flags(c.a, ['n', 'c']); const s = c.sh.sub(); s.io = { in: c.in, out: c.out, err: c.err }; return s.call(rest[0], rest.slice(1)); };
+  BIN.time = (c) => { const t0 = c.m.now, st = BIN.nohup(c), t = Math.max(0, c.m.now - t0) / 1000 + 0.012; c.err(`\nreal\t${Math.floor(t / 60)}m${(t % 60).toFixed(3)}s\n`); return st; };
   BIN.bash = BIN.sh = (c) => {
     const a = [...c.a], opts = {}; let cmd = null, check = false;
     while (/^-/.test(a[0] || '')) { const x = a.shift(); for (const k of x.slice(1)) { if (k === 'c') cmd = a.shift(); else if (k === 'n') check = true; else if (k === 'o') opts[{ errexit: 'e', nounset: 'u' }[a[0]] || a[0]] = (a.shift(), true); else opts[k] = true; } }

@@ -340,6 +340,6 @@
   }
   const main = (w, name, p) => treeOf(w.gh.repos[name], w.gh.repos[name].refs.main)[p]?.t;
   const wfs = (w, name) => Object.entries(treeOf(w.gh.repos[name], w.gh.repos[name].refs.main)).filter(([p]) => /^\.github\/workflows\//.test(p)).map(([p, f]) => ({ p, t: f.t, ...lint(f.t) }));
-  window.CI = { lint, expr, trigger, approve, sim, world, main, wfs, state, served, store, argo, trusts, hash, treeOf, kkey, pushTo };
+  window.CI = { lint, expr, trigger, approve, sim, world, main, wfs, state, served, store, argo, trusts, hash, treeOf, kkey, pushTo, git: { treeOf, clone, commit, anc, changed, work, checkout, udiff, lineDiff, gdir } };
   window.InfraCI = true;
 })();
