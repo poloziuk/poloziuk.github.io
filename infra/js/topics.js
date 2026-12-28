@@ -1,4 +1,4 @@
-/* Карта ролі інфраструктурного інженера. Готові теми мають конспект у lessons*.js, решта поки що лише напрям і документація.
+/* Карта ролі інфраструктурного інженера. Конспекти лежать у lessons*.js.
  * after: з якої теми почати; tasks: id завдань із tasks*.js; site: практика в інших розділах сайту [адреса, назва]. */
 (function () {
   const T = 'https://developer.hashicorp.com/terraform/', A = 'https://docs.aws.amazon.com/', M = 'https://man7.org/linux/man-pages/';
@@ -73,14 +73,20 @@
       { id: 'ci-gitops', name: 'GitOps і Argo CD', after: 'ci-release', tasks: ['ci-gitops'], know: 'Бажаний стан лежить у Git, агент у кластері зводить реальність до нього.', cmd: 'argocd app diff shop\nargocd app sync shop', doc: 'https://argo-cd.readthedocs.io/en/stable/' },
     ] },
     { id: 'obs', name: 'Моніторинг', short: 'Obs', items: [
-      { id: 'ob-prom', name: 'Prometheus і PromQL', know: 'Типи метрик, rate для лічильників, перцентилі з гістограм, вибухова кількість міток.', cmd: 'sum by (code) (rate(http_requests_total[5m]))', doc: 'https://prometheus.io/docs/prometheus/latest/querying/basics/' },
-      { id: 'ob-alert', name: 'Алерти', know: 'Буди людину через симптом, який бачать користувачі. Кожен алерт веде до дії.', cmd: 'for: 10m\nlabels: { severity: page }', doc: 'https://prometheus.io/docs/practices/alerting/' },
-      { id: 'ob-slo', name: 'SLO і бюджет помилок', know: 'Скільки збоїв припустимо і що робимо, коли бюджет вичерпано.', cmd: '99.9% за 30 днів ≈ 43 хв простою', doc: 'https://sre.google/workbook/implementing-slos/' },
-      { id: 'ob-otel', name: 'Журнали й трейси', know: 'Метрики кажуть, що болить, трейси показують де, журнали пояснюють чому.', cmd: 'trace_id у кожному рядку журналу', doc: 'https://opentelemetry.io/docs/what-is-opentelemetry/' },
+      { id: 'ob-prom', name: 'Prometheus і збір метрик', tasks: ['ob-scrape'], know: 'Prometheus сам ходить до цілей. Ряд up каже, чи вдалося, тип метрики каже, як її читати.', cmd: 'promtool check config prometheus.yml\ncurl localhost:9090/api/v1/targets', doc: 'https://prometheus.io/docs/prometheus/latest/getting_started/' },
+      { id: 'ob-promql', name: 'PromQL', after: 'ob-prom', tasks: ['ob-query'], know: 'Спершу rate, потім sum. Перцентиль рахують із кошиків гістограми.', cmd: 'sum by (code) (rate(http_requests_total[5m]))', doc: 'https://prometheus.io/docs/prometheus/latest/querying/basics/' },
+      { id: 'ob-card', name: 'Мітки й кардинальність', after: 'ob-prom', tasks: ['ob-labels'], know: 'Кожне поєднання міток це окремий ряд у пам’яті. Номери й адреси клади в журнал.', cmd: 'topk(10, count by (__name__) ({__name__=~".+"}))', doc: 'https://prometheus.io/docs/practices/naming/' },
+      { id: 'ob-alert', name: 'Алерти й маршрути', after: 'ob-promql', tasks: ['ob-alerts', 'ob-route'], know: 'Буди людину через симптом, який бачать користувачі. Кожен алерт веде до дії.', cmd: 'promtool check rules shop.yml\namtool config routes test severity=page', doc: 'https://prometheus.io/docs/practices/alerting/' },
+      { id: 'ob-slo', name: 'SLO і бюджет помилок', after: 'ob-alert', tasks: ['ob-slo'], know: 'Скільки збоїв припустимо і що робимо, коли бюджет вичерпано.', cmd: '99.9% за 30 днів ≈ 43 хв простою', doc: 'https://sre.google/workbook/implementing-slos/' },
+      { id: 'ob-otel', name: 'Журнали й трейси', after: 'ob-prom', tasks: ['ob-trace'], know: 'Метрики кажуть, що болить, трейси показують де, журнали пояснюють чому.', cmd: 'grep <trace_id> /var/log/*/app.log', doc: 'https://opentelemetry.io/docs/what-is-opentelemetry/' },
     ] },
     { id: 'auto', name: 'Ansible', short: 'Ansible', items: [
-      { id: 'au-ans', name: 'Playbook', know: 'Опис стану серверів. Другий запуск нічого не міняє, інакше playbook написано неправильно.', cmd: 'ansible-playbook site.yml --check --diff', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html' },
-      { id: 'au-role', name: 'Ролі та секрети', know: 'Повторне використання, змінні за групами, секрети у Vault.', cmd: 'ansible-galaxy role init nginx', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_reuse_roles.html' },
+      { id: 'au-ans', name: 'Інвентар і playbook', tasks: ['an-first'], know: 'Опис стану серверів, а не список команд. Агентів немає, досить ssh.', cmd: 'ansible web -m ping\nansible-playbook site.yml', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html' },
+      { id: 'au-idem', name: 'Ідемпотентність', after: 'au-ans', tasks: ['an-idem'], know: 'Другий запуск нічого не міняє. Командам треба пояснити, коли вони щось змінили.', cmd: 'ansible-playbook site.yml --check --diff\nansible-lint', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_error_handling.html' },
+      { id: 'au-vars', name: 'Змінні, шаблони, handlers', after: 'au-ans', tasks: ['an-vars'], know: 'Задачі однакові для всіх, відмінності в group_vars. Перезапуск лише після зміни.', cmd: 'ansible-inventory --host web1\nansible web1 -m setup', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html' },
+      { id: 'au-role', name: 'Ролі', after: 'au-vars', tasks: ['an-role'], know: 'Задачі, шаблони й типові значення в одній теці. Те, що можна міняти, лежить у defaults.', cmd: 'ansible-galaxy role init roles/site', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_reuse_roles.html' },
+      { id: 'au-vault', name: 'Секрети та Vault', after: 'au-vars', tasks: ['an-vault'], know: 'Vault ховає секрет у git, no_log ховає його у виводі. Потрібні обидва.', cmd: 'ansible-vault edit group_vars/prod/vault.yml', doc: 'https://docs.ansible.com/ansible/latest/vault_guide/index.html' },
+      { id: 'au-roll', name: 'Оновлення без простою', after: 'au-role', tasks: ['an-rolling'], know: 'Партіями: вивести з балансування, оновити, перевірити, повернути. Перша невдача зупиняє все.', cmd: 'serial: 1\nmax_fail_percentage: 0', doc: 'https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_strategies.html' },
     ] },
   ];
   let n = 0;

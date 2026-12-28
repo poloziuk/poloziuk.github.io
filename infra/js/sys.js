@@ -208,5 +208,5 @@
   BIN.namei = (c) => { const p = ab(c, flags(c.a).rest[0]); c.out(`f: ${p}\n`); let at = ''; ['/', ...p.split('/').filter(Boolean)].forEach((x) => { at = x === '/' ? '/' : `${at === '/' ? '' : at}/${x}`; const f = c.m.fs[at]; c.out(f ? `${modeStr(f)} ${f.o.padEnd(8)} ${f.g.padEnd(8)} ${x}\n` : `                             ${x} - No such file or directory\n`); }); };
   BIN.crontab = (c) => { const { o, rest } = flags(c.a, ['u']), f = `/var/spool/cron/crontabs/${o.u || c.user}`, m = c.m; if (o.l) { if (!m.fs[f]) die(`no crontab for ${c.user}`); c.out(m.fs[f].t); return 0; } m.vfs.mkdir('/var/spool/cron/crontabs', 'root', true); if (o.e) { c.sh.root?.openEditor({ title: `crontab ${c.user}`, text: m.fs[f]?.t || '# хв год день місяць день_тижня команда\n', save(t) { m.vfs.write(f, t, 'root'); return ''; } }); return 0; } m.vfs.write(f, rest[0] && rest[0] !== '-' ? V(c).read(ab(c, rest[0]), c.user) : c.stdin(), 'root'); return 0; };
 
-  window.SYS = { boot, start, stop, ini, conf, log, all, loadavg, next, vgfree, full };
+  window.SYS = { boot, start, stop, ini, conf, log, all, loadavg, next, vgfree, full, setmode };
 })();

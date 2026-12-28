@@ -7,7 +7,8 @@
 
   // ---------- YAML ----------
   class YErr extends Error { constructor(m, line) { super(m); this.line = line; } }
-  function yaml(text) {
+  /* o.v11: правила YAML 1.1, як в Ansible: yes/no, вісімкові 0644, !vault. */
+  function yaml(text, o11) {
     const L = text.replace(/\r/g, '').split('\n').map((raw, i) => ({ raw, n: i + 1, ind: raw.match(/^ */)[0].length })), anchors = {}; let i = 0;
     const cut = (s) => { let q = ''; for (let k = 0; k < s.length; k++) { const c = s[k]; if (q) { if (c === '\\' && q === '"') k++; else if (c === q) q = ''; } else if ((c === '"' || c === "'") && (k === 0 || /[\s[{,:]/.test(s[k - 1]))) q = c; else if (c === '#' && (k === 0 || /\s/.test(s[k - 1]))) return s.slice(0, k).trimEnd(); } return s.trimEnd(); };
     const bad = (m, l) => { throw new YErr(m, l?.n ?? L[Math.min(i, L.length - 1)].n); };
@@ -15,6 +16,7 @@
     const scalar = (s, l) => {
       s = s.trim(); if (s === '' || s === '~' || /^(null|Null|NULL)$/.test(s)) return null; if (/^(true|True|TRUE)$/.test(s)) return true; if (/^(false|False|FALSE)$/.test(s)) return false;
       if (s[0] === '"') { if (!/^"(?:[^"\\]|\\.)*"$/.test(s)) bad('незакриті лапки', l); try { return JSON.parse(s); } catch (e) { return bad('хибна послідовність у лапках', l); } } if (s[0] === "'") { if (!/^'(?:[^']|'')*'$/.test(s)) bad('незакриті лапки', l); return s.slice(1, -1).replace(/''/g, "'"); }
+      if (o11?.v11) { if (/^(yes|Yes|YES|on|On|ON)$/.test(s)) return true; if (/^(no|No|NO|off|Off|OFF)$/.test(s)) return false; if (/^0[0-7]+$/.test(s)) return parseInt(s, 8); }
       if (/^[-+]?\d+$/.test(s)) return Number(s); if (/^[-+]?(\d+\.\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) return Number(s); if (s[0] === '*') { const a = own(anchors, s.slice(1)); if (a === undefined) bad(`невідомий якір ${s}`, l); return clone(a); }
       if (/^[@`%]/.test(s)) bad(`значення не може починатися з ${s[0]}, візьми його в лапки`, l); if (/:( |$)/.test(s)) bad('mapping values are not allowed here: значення з двокрапкою візьми в лапки', l); return s;
     };
@@ -22,8 +24,9 @@
     const block = (h, ind, l) => { const fold = h[0] === '>', keep = h.includes('+'), strip = h.includes('-'), out = []; let base = +(h.match(/\d/) || [0])[0] ? ind + +h.match(/\d/)[0] : null; while (i < L.length) { const x = L[i]; if (x.raw.trim() === '') { out.push(''); i++; continue; } if (base === null) { if (x.ind <= ind) break; base = x.ind; } if (x.ind < base) { if (x.ind > ind) bad('рядок блоку має менший відступ, ніж перший', x); break; } out.push(x.raw.slice(base)); i++; } void l; let tail = 0; while (out.length && out[out.length - 1] === '') { out.pop(); tail++; } let t = fold ? out.reduce((a, x, k) => (k === 0 ? x : x === '' ? `${a}\n` : a.endsWith('\n') || /^\s/.test(x) ? (a.endsWith('\n') ? a : `${a}\n`) + x : `${a} ${x}`), '') : out.join('\n'); if (!strip && out.length) t += '\n'; if (keep) t += '\n'.repeat(tail); return t; };
     const KEY = /^((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#&*!|>'"%@`{[,][^#]*?|<<))\s*:(?:\s+(.*)|)$/;
     const value = (s, ind, l, inSeq) => { // значення після «ключ:» або «- »
-      let name = null; s = cut(s); const a = s.match(/^&(\S+)\s*(.*)$/); if (a) { [, name, s] = a; } const tag = s.match(/^!\S*\s*(.*)$/); if (tag) [, s] = tag; let v;
+      let name = null; s = cut(s); const a = s.match(/^&(\S+)\s*(.*)$/); if (a) { [, name, s] = a; } const tag = s.match(/^!(\S*)\s*(.*)$/); if (tag) [,, s] = tag; let v; if (o11?.v11 && s.startsWith('{{')) bad('значення, що починається з {{, візьми в лапки цілком: "{{ … }}"', l);
       if (/^[|>][-+\d]*$/.test(s)) v = block(s, ind, l); else if (s === '') { const n = peek(); if (n && (n.ind > ind || (!inSeq && n.ind === ind && /^-( |$)/.test(n.raw.trim())))) v = node(n.ind); else v = null; } else if (s[0] === '[' || s[0] === '{') { let t = s; const open = (x) => { let d = 0, q = ''; for (const c of x) { if (q) { if (c === q) q = ''; } else if (c === '"' || c === "'") q = c; else if ('[{'.includes(c)) d++; else if (']}'.includes(c)) d--; } return d > 0; }; while (open(t) && i < L.length) t += ` ${cut(L[i++].raw).trim()}`; v = flow(t, l); } else { let t = s; if (!/^["']/.test(s) || !/^(["'])[\s\S]*\1$/.test(s)) while (peek() && L[i].ind > ind) { const x = L[i].raw.trim(); if (/^- /.test(x) && inSeq === undefined) break; if (KEY.test(cut(x)) && !/^["']/.test(s)) bad('mapping values are not allowed here: перевір відступ', L[i]); t += ` ${cut(x)}`; i++; } v = scalar(t, l); }
+      if (tag && tag[1] === 'vault' && o11?.v11) v = { __vault: v };
       if (name) anchors[name] = v; return v;
     };
     function node(ind) {
@@ -36,10 +39,10 @@
     }
     const n = peek(); if (!n) return null; const v = node(n.ind), r = peek(); if (r) bad('цей рядок не належить до документа: перевір відступ', r); return v;
   }
-  const docs = (t) => t.split(/^---\s*$/m).map((x, k, a) => '\n'.repeat(a.slice(0, k).join('\n').split('\n').length - 1) + x).filter((x) => x.trim() && !x.split('\n').every((l) => !l.trim() || l.trim()[0] === '#')).map(yaml);
+  const docs = (t, o) => t.split(/^---\s*$/m).map((x, k, a) => '\n'.repeat(a.slice(0, k).join('\n').split('\n').length - 1) + x).filter((x) => x.trim() && !x.split('\n').every((l) => !l.trim() || l.trim()[0] === '#')).map((x) => yaml(x, o));
   const ystr = (v, d) => { d = d || 0; const p = '  '.repeat(d), q = (s) => (s === '' || /^[\s\-?:,[\]{}#&*!|>'"%@`]|: |\s#|:$|\s$/.test(s) || (typeof yamlType(s) !== 'string') ? JSON.stringify(s) : s), yv = (x) => (x === null ? 'null' : typeof x === 'string' ? (x.includes('\n') ? `|\n${x.replace(/\n$/, '').split('\n').map((l) => `${p}  ${l}`).join('\n')}` : q(x)) : String(x)); if (Array.isArray(v)) return v.length ? v.map((x) => (typeof x === 'object' && x !== null && Object.keys(x).length ? `${p}- ${ystr(x, d + 1).slice(p.length + 2)}` : `${p}- ${yv(x)}\n`)).join('') : `${p}[]\n`; if (isMap(v)) return Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => (typeof x === 'object' && x !== null ? (Object.keys(x).length ? `${p}${k}:\n${ystr(x, Array.isArray(x) ? d : d + 1)}` : `${p}${k}: ${Array.isArray(x) ? '[]' : '{}'}\n`) : `${p}${k}: ${yv(x)}\n`)).join(''); return `${p}${yv(v)}\n`; };
   const yamlType = (s) => (/^(~|null|true|false)$/i.test(s) ? null : /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? 0 : s);
-  window.YAML = { parse: (t) => { const d = docs(t); return d.length ? d[0] : null; }, all: docs, str: ystr, YErr };
+  window.YAML = { parse: (t, o) => { const d = docs(t, o); return d.length ? d[0] : null; }, all: docs, str: ystr, YErr };
 
   // ---------- вирази ${{ }} ----------
   class XErr extends Error {}

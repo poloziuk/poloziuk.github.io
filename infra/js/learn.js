@@ -70,7 +70,7 @@
       d.items.filter((x) => ALL.includes(x)).forEach((x) => ul.append(h('li', `l${level(x)}`, h('i', '', level(x) === 2 ? '✔' : String(x.n)), link(`?t=${x.id}`, x.name))));
       return h('div', 'domain', h('h3', '', d.name), ul);
     });
-    $('page').replaceChildren(h('header', 'learn-head', h('h1', '', 'Конспекти'), h('p', 'lead', 'Головне з теми, розбір із прикладами, типові пастки й питання для самоперевірки. Готові Terraform, AWS, Linux, мережі, bash, Python і CI/CD.')), ...boxes);
+    $('page').replaceChildren(h('header', 'learn-head', h('h1', '', 'Конспекти'), h('p', 'lead', 'Головне з теми, розбір із прикладами, типові пастки й питання для самоперевірки.')), ...boxes);
   }
 
   const s = ALL.find((x) => x.id === new URLSearchParams(location.search).get('t'));
