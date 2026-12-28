@@ -94,7 +94,7 @@
     const { minAvailable: min, maxUnavailable: max } = b.spec;
     const pods = this.pods(b.metadata.namespace).filter((p) => covers(b, p)), total = pods.length;
     const count = (v) => (/%$/.test(String(v)) ? Math.ceil(total * parseInt(v, 10) / 100) : Number(v));
-    const healthy = pods.filter((p) => this.podStatus(p)[0] === 'Running').length;
+    const healthy = pods.filter((p) => this.ready(p)).length;
     const want = min !== undefined ? count(min) : max !== undefined ? Math.max(0, total - count(max)) : total;
     return { total, healthy, want, allowed: Math.max(0, healthy - want) };
   };

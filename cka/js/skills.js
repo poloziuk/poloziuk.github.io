@@ -30,9 +30,9 @@
     ] },
     { id: 'work', weight: 15, name: 'Workloads & Scheduling', items: [
       { id: 'w-roll', name: 'Оновлення й відкат', tasks: ['rollout'], know: 'Rolling update, історія версій, відкат, maxSurge і maxUnavailable.', cmd: 'kubectl rollout history deploy/web\nkubectl rollout undo deploy/web', doc: 'concepts/workloads/controllers/deployment/' },
-      { id: 'w-conf', name: 'ConfigMap і Secret', tasks: [], know: 'Передавай у под як змінні або файли. Змінні оновляться лише після перезапуску пода.', cmd: 'kubectl create cm app --from-literal=MODE=prod\nkubectl create secret generic db --from-file=pass.txt', doc: 'tasks/configure-pod-container/configure-pod-configmap/' },
+      { id: 'w-conf', name: 'ConfigMap і Secret', tasks: ['config'], know: 'Передавай у под як змінні або файли. Змінні оновляться лише після перезапуску пода.', cmd: 'kubectl create cm app --from-literal=MODE=prod\nkubectl create secret generic db --from-file=pass.txt', doc: 'tasks/configure-pod-container/configure-pod-configmap/' },
       { id: 'w-scale', name: 'Автомасштабування', after: 'w-roll', tasks: ['hpa'], know: 'HPA рахує відсоток від requests, тому без них показує unknown. behavior керує швидкістю змін.', cmd: 'kubectl autoscale deploy web --min=2 --max=8 --cpu=60%', doc: 'concepts/workloads/autoscaling/horizontal-pod-autoscale/' },
-      { id: 'w-heal', name: 'Самовідновлення', after: 'w-roll', tasks: [], know: 'Проби liveness, readiness і startup, ReplicaSet, DaemonSet, StatefulSet, sidecar-контейнери.', cmd: 'kubectl explain pod.spec.containers.livenessProbe', doc: 'tasks/configure-pod-container/configure-liveness-readiness-startup-probes/' },
+      { id: 'w-heal', name: 'Самовідновлення', after: 'w-roll', tasks: ['probes'], know: 'Проби liveness, readiness і startup, ReplicaSet, DaemonSet, StatefulSet, sidecar-контейнери.', cmd: 'kubectl explain pod.spec.containers.livenessProbe', doc: 'tasks/configure-pod-container/configure-liveness-readiness-startup-probes/' },
       { id: 'w-sched', name: 'Планування подів', after: 'w-conf', tasks: ['schedule', 'priority'], know: 'requests і limits, nodeSelector і affinity, taints і tolerations, PriorityClass.', cmd: 'kubectl describe pod web\nkubectl get nodes --show-labels', doc: 'concepts/scheduling-eviction/assign-pod-node/' },
     ] },
     { id: 'stor', weight: 10, name: 'Storage', items: [

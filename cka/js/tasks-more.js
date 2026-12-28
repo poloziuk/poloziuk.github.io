@@ -1,7 +1,7 @@
-/* Завдання CKA Practice, друга частина: API-сервер, CRD, звільнення ноди, планування, HPA, пріоритети. Умови власні. */
+/* Завдання CKA Practice, друга частина: API-сервер, CRD, звільнення ноди, ConfigMap і Secret, проби, планування, HPA, пріоритети. Умови власні. */
 (function () {
-  const { ns, node, pod, world } = window.CKA_LIB;
-  const { cpu } = window.KubeSim;
+  const { ns, node, pod, svc, world } = window.CKA_LIB;
+  const { cpu, decode64 } = window.KubeSim;
   const deploy = (name, namespace, replicas, spec) => ({ apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name, namespace, labels: { app: name } }, spec: { replicas, selector: { matchLabels: { app: name } }, template: { metadata: { labels: { app: name } }, spec } } });
   const withCpu = (n, value) => ({ ...n, status: { ...n.status, allocatable: { cpu: value } } });
   const labeled = (n, labels, taints) => ({ ...n, metadata: { ...n.metadata, labels: { ...n.metadata.labels, ...labels } }, ...(taints ? { spec: { taints } } : {}) });
@@ -154,7 +154,7 @@
       why: 'CRD додає в API новий тип, а оператор стежить за ресурсами цього типу і виконує роботу. Незнайомий тип не страшний: <code>api-resources</code> каже групу й версію, <code>explain</code> каже поля. У cron першими йдуть хвилини: <code>0 2 * * *</code>.',
     },
     {
-      after: 'rollout', id: 'schedule', weight: 4, domain: 'Workloads & Scheduling', title: 'Поди в черзі', host: 'lab-sched', minutes: 8,
+      after: 'rollout', id: 'schedule', weight: 2, domain: 'Workloads & Scheduling', title: 'Поди в черзі', host: 'lab-sched', minutes: 8,
       text: [
         'Поди Deployment <code>render</code> у namespace <code>media</code> застрягли у <code>Pending</code>.',
         'Вони мають працювати на ноді зі швидким диском, тобто з міткою <code>disk=ssd</code>. Ця нода закрита taint-ом саме для таких задач.',
@@ -180,7 +180,65 @@
       why: 'Причин три: описка <code>sdd</code> у nodeSelector, немає toleration до taint-а і завеликий request CPU. Toleration лише дозволяє поду жити на закритій ноді, а веде його туди <code>nodeSelector</code>. Тому потрібні обидва.',
     },
     {
-      after: 'schedule', id: 'hpa', weight: 4, domain: 'Workloads & Scheduling', title: 'Масштабування за навантаженням', host: 'lab-hpa', minutes: 8,
+      after: 'rollout', id: 'config', weight: 3, domain: 'Workloads & Scheduling', title: 'Налаштування окремо від образу', host: 'lab-config', minutes: 8,
+      text: [
+        'Deployment <code>storefront</code> у namespace <code>shop</code> бере змінні середовища з ConfigMap <code>shop-config</code>.',
+        '1. Зміни в цьому ConfigMap <code>LOG_LEVEL</code> на <code>warn</code>. Працюючі поди мають бачити нове значення.',
+        '2. Створи Secret <code>shop-db</code> із ключами <code>username</code> = <code>shop_app</code> і <code>password</code> = <code>kavun-2027</code>.',
+        '3. Передай контейнеру <code>username</code> з цього Secret як змінну <code>DB_USER</code>, а сам Secret змонтуй лише для читання в <code>/etc/creds</code>.',
+      ],
+      world: () => world('lab-config', [
+        ns('shop'), { apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'shop-config', namespace: 'shop' }, data: { MODE: 'prod', LOG_LEVEL: 'debug' } },
+        deploy('storefront', 'shop', 2, { containers: [{ name: 'storefront', image: 'nginx:1.29', envFrom: [{ configMapRef: { name: 'shop-config' } }] }] }),
+      ], { sched: true, bound: {}, nodes: [cpNode(), withCpu(node('worker-1'), '4'), withCpu(node('worker-2'), '4')] }),
+      check(c) {
+        const s = c.w.objs['Secret/shop/shop-db'], cm = c.w.objs['ConfigMap/shop/shop-config'], d = c.w.objs['Deployment/shop/storefront'];
+        const val = (k) => (s?.data?.[k] === undefined ? null : decode64(s.data[k]));
+        const pods = d ? c.pods('shop').filter((p) => p.metadata.labels.app === 'storefront' && c.ready(p)) : [];
+        const up = pods.length >= 2, ct = d?.spec.template.spec.containers[0];
+        const mount = (ct?.volumeMounts || []).find((m) => m.mountPath.replace(/\/$/, '') === '/etc/creds');
+        return [
+          [cm?.data?.LOG_LEVEL === 'warn' && cm.data.MODE === 'prod', 'ConfigMap shop-config: LOG_LEVEL=warn, MODE не змінився'],
+          [up && pods.every((p) => c.envOf(p).env[0].LOG_LEVEL === 'warn'), 'Працюючі поди бачать LOG_LEVEL=warn'],
+          [val('username') === 'shop_app' && val('password') === 'kavun-2027', 'Secret shop-db містить правильні username і password'],
+          [up && (ct.env || []).some((e) => e.name === 'DB_USER' && e.valueFrom?.secretKeyRef?.name === 'shop-db') && pods.every((p) => c.envOf(p).env[0].DB_USER === 'shop_app'), 'Змінна DB_USER береться із Secret'],
+          [up && !!mount?.readOnly && pods.every((p) => c.mounted(p)['/etc/creds/password'] === 'kavun-2027'), 'Secret змонтовано в /etc/creds лише для читання'],
+        ];
+      },
+      hint: 'Secret створює одна команда: <code>k create secret generic … --from-literal=…</code>. Для змінної потрібен <code>valueFrom.secretKeyRef</code>, для файлів <code>volumes</code> і <code>volumeMounts</code>. Що насправді бачить контейнер, покаже <code>k exec -n shop deploy/storefront -- env</code>. Змінна стара, хоч ConfigMap новий? Згадай, коли под читає змінні.',
+      solution: 'ssh lab-config\nk get cm shop-config -n shop -o yaml\nk patch cm shop-config -n shop -p \'{"data":{"LOG_LEVEL":"warn"}}\'\nk create secret generic shop-db -n shop --from-literal=username=shop_app --from-literal=password=kavun-2027\nk get deploy storefront -n shop -o yaml > storefront.yaml\nvim storefront.yaml\n\n# вміст storefront.yaml:\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: storefront\n  namespace: shop\n  labels:\n    app: storefront\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: storefront\n  template:\n    metadata:\n      labels:\n        app: storefront\n    spec:\n      containers:\n      - name: storefront\n        image: nginx:1.29\n        envFrom:\n        - configMapRef:\n            name: shop-config\n        env:\n        - name: DB_USER\n          valueFrom:\n            secretKeyRef:\n              name: shop-db\n              key: username\n        volumeMounts:\n        - name: creds\n          mountPath: /etc/creds\n          readOnly: true\n      volumes:\n      - name: creds\n        secret:\n          secretName: shop-db\n\n# далі в терміналі:\nk apply -f storefront.yaml\nk rollout status deploy/storefront -n shop\nk exec -n shop deploy/storefront -- env\nk exec -n shop deploy/storefront -- cat /etc/creds/password',
+      why: 'Змінні середовища контейнер читає лише під час старту. Тут поди перезапустив <code>apply</code>, бо змінився їхній шаблон. Якщо ConfigMap змінити вже після цього, потрібен <code>k rollout restart deploy/storefront -n shop</code>. Файли з тому оновлюються без перезапуску, крім змонтованих через <code>subPath</code>. І ще дрібниця: у томі пишуть <code>secretName</code>, а в <code>secretKeyRef</code> просто <code>name</code>.',
+    },
+    {
+      after: 'config', id: 'probes', weight: 3, domain: 'Workloads & Scheduling', title: 'Каталог не встигає прокинутись', host: 'lab-probes', minutes: 8,
+      text: [
+        'Поди Deployment <code>catalog</code> у namespace <code>shop</code> перезапускаються по колу. Застосунок справний, але завантажує дані й стартує приблизно <code>70</code> секунд.',
+        'Він слухає порт <code>8080</code>: <code>/healthz</code> відповідає, коли процес живий, <code>/ready</code> відповідає, коли можна приймати запити.',
+        '1. Додай startupProbe на <code>/healthz</code>: перевірка кожні <code>5</code> секунд, на старт дай щонайменше <code>120</code> секунд.',
+        '2. Додай readinessProbe на <code>/ready</code>: перевірка кожні <code>10</code> секунд.',
+        '3. Наявну livenessProbe не змінюй. Сервіс <code>catalog</code> має отримати адреси обох подів.',
+      ],
+      world: () => world('lab-probes', [
+        ns('shop'), svc('catalog', 'shop', { app: 'catalog' }, 8080),
+        deploy('catalog', 'shop', 2, { containers: [{ name: 'catalog', image: 'registry.lab.example/catalog:2.4', ports: [{ name: 'http', containerPort: 8080 }], livenessProbe: { httpGet: { path: '/healthz', port: 8080 }, initialDelaySeconds: 5, periodSeconds: 5, failureThreshold: 3 } }] }),
+      ], { apps: { 'registry.lab.example/catalog:2.4': { name: 'catalog', port: 8080, start: 70, paths: { '/healthz': 200, '/ready': 200 } } } }),
+      check(c) {
+        const d = c.w.objs['Deployment/shop/catalog'], s = c.w.objs['Service/shop/catalog'], ct = d?.spec.template.spec.containers[0];
+        const get = (p, path) => p?.httpGet?.path === path && (p.httpGet.port === 8080 || (ct.ports || []).some((x) => x.name === p.httpGet.port && x.containerPort === 8080));
+        const { startupProbe: st, readinessProbe: r, livenessProbe: l } = ct || {};
+        return [
+          [get(st, '/healthz') && st.periodSeconds === 5 && 5 * (st.failureThreshold ?? 3) >= 120, 'startupProbe на /healthz: кожні 5 секунд, щонайменше 120 секунд на старт'],
+          [get(r, '/ready') && (r.periodSeconds ?? 10) === 10, 'readinessProbe на /ready: кожні 10 секунд'],
+          [!!st && get(l, '/healthz') && l.initialDelaySeconds === 5 && l.periodSeconds === 5 && l.failureThreshold === 3, 'livenessProbe не змінено'],
+          [ct?.image === 'registry.lab.example/catalog:2.4' && d.spec.replicas === 2 && c.running(d) === 2 && !!s && c.endpoints(s).length === 2, 'Обидва поди Ready, сервіс має їхні адреси'],
+        ];
+      },
+      hint: 'Причину перезапусків видно в подіях: <code>k describe pod -n shop -l app=catalog</code>. Порахуй, скільки часу дає нинішня livenessProbe: <code>initialDelaySeconds + periodSeconds × failureThreshold</code>. Доки startupProbe не пройде, решта проб чекають. Її запас це <code>periodSeconds × failureThreshold</code>.',
+      solution: 'ssh lab-probes\nk get pods -n shop\nk describe pod -n shop -l app=catalog\nk get deploy catalog -n shop -o yaml > catalog.yaml\nvim catalog.yaml\n\n# вміст catalog.yaml:\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: catalog\n  namespace: shop\n  labels:\n    app: catalog\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: catalog\n  template:\n    metadata:\n      labels:\n        app: catalog\n    spec:\n      containers:\n      - name: catalog\n        image: registry.lab.example/catalog:2.4\n        ports:\n        - name: http\n          containerPort: 8080\n        startupProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n          periodSeconds: 5\n          failureThreshold: 24\n        readinessProbe:\n          httpGet:\n            path: /ready\n            port: 8080\n          periodSeconds: 10\n        livenessProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n          initialDelaySeconds: 5\n          periodSeconds: 5\n          failureThreshold: 3\n\n# далі в терміналі:\nk apply -f catalog.yaml\nk get pods -n shop\nk get endpointslices -n shop',
+      why: 'Стара livenessProbe давала на старт близько 20 секунд, а потрібно 70, тому kubelet убивав справний контейнер. startupProbe дає час лише на запуск, а після нього liveness і далі швидко помічає зависання. Якби натомість збільшити <code>initialDelaySeconds</code>, довелося б вгадувати найдовший старт. Симулятор не чекає 70 секунд, у справжньому кластері под стане Ready лише після запуску.',
+    },
+    {
+      after: 'schedule', id: 'hpa', weight: 2, domain: 'Workloads & Scheduling', title: 'Масштабування за навантаженням', host: 'lab-hpa', minutes: 8,
       text: [
         'Для Deployment <code>checkout</code> у namespace <code>sales</code> налаштуй HorizontalPodAutoscaler <code>checkout</code>:',
         '1. Від <code>2</code> до <code>8</code> реплік, ціль: <code>60%</code> CPU.<br>2. Перед зменшенням кількості реплік чекати <code>120</code> секунд (вікно стабілізації).',
@@ -204,7 +262,7 @@
       why: 'Відсоток CPU рахується від <code>requests</code>. Якщо їх немає, HPA показує <code>&lt;unknown&gt;</code> і за CPU не масштабує. Вікно стабілізації захищає від смикання: HPA не прибирає поди одразу після короткого спаду. Без налаштування це 300 секунд.',
     },
     {
-      after: 'hpa', id: 'priority', weight: 3, domain: 'Workloads & Scheduling', title: 'Платежі важливіші за звіти', host: 'lab-prio', minutes: 7,
+      after: 'hpa', id: 'priority', weight: 2, domain: 'Workloads & Scheduling', title: 'Платежі важливіші за звіти', host: 'lab-prio', minutes: 7,
       text: [
         'Ресурси кластера зайняв Deployment <code>reports</code> у namespace <code>batch</code>, тому поди <code>payments</code> у namespace <code>shop</code> чекають у <code>Pending</code>.',
         '1. Створи PriorityClass <code>shop-critical</code> зі значенням <code>100000</code>. Він не має бути типовим для всіх подів.',

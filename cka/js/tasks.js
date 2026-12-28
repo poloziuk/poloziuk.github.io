@@ -292,7 +292,7 @@
       why: 'Gateway описує вхід (порт, протокол, хост), а HTTPRoute каже, куди веде кожен шлях. Порядок правил не важливий: перемагає найточніший збіг, тому <code>/api</code> не потрапить у загальне правило. Обидва сервіси з вагами мають бути в одному правилі, інакше трафік не поділиться.',
     },
     {
-      id: 'rollout', weight: 4, domain: 'Workloads & Scheduling', title: 'Оновлення, що застрягло', host: 'lab-apps', minutes: 6,
+      id: 'rollout', weight: 3, domain: 'Workloads & Scheduling', title: 'Оновлення, що застрягло', host: 'lab-apps', minutes: 6,
       text: [
         'Останнє оновлення Deployment <code>web</code> у namespace <code>front</code> застрягло: новий под не запускається.',
         '1. Поверни попередню робочу версію.',
