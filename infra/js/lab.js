@@ -4,12 +4,14 @@
   const { Shell } = window.InfraShell;
   const $ = (id) => document.getElementById(id);
   const slots = {}; // кожне завдання пам’ятає свій термінал, доки відкрита вкладка
+  const topicOf = (t) => TOPICS.find((x) => x.tasks[0] === t.id) || TOPICS.find((x) => x.tasks.includes(t.id));
+  const areaOf = (t) => topicOf(t).area;
   let task = null, s = null, editing = null;
 
   function fresh(t) {
     const x = { log: [], hist: [], hi: 0, hint: false, open: false, done: false, checks: null };
     x.sh = new Shell(t.world(), openEditor);
-    x.log.push({ note: true, text: 'Це симулятор: хмара існує лише в пам’яті цієї вкладки.\nПочни з ls і terraform init або plan. Список команд: help' });
+    x.log.push({ note: true, text: `Це симулятор: хмара існує лише в пам’яті цієї вкладки.\n${t.id.startsWith('aws-') ? 'Почни з описаного в завданні: aws ec2 describe-…, aws iam list-…' : 'Почни з ls і terraform init або plan.'} Список команд: help` });
     return x;
   }
 
@@ -64,7 +66,9 @@
 
   // ---------- завдання ----------
   function render() {
-    $('tabs').replaceChildren(...TASKS.map((t, i) => {
+    const mine = TASKS.filter((t) => areaOf(t) === areaOf(task)), areas = [...new Set(TASKS.map(areaOf))];
+    $('areas').replaceChildren(...areas.map((d) => { const a = document.createElement('a'); a.textContent = d.name; a.href = `?task=${(TASKS.find((t) => areaOf(t) === d && !solved[t.id]) || TASKS.find((t) => areaOf(t) === d)).id}`; if (d === areaOf(task)) a.setAttribute('aria-current', 'true'); return a; }));
+    $('tabs').replaceChildren(...mine.map((t, i) => {
       const a = document.createElement('a'), ok = slots[t.id]?.done || solved[t.id];
       a.href = `?task=${t.id}`;
       a.className = `tab${t === task ? ' on' : ''}${ok ? ' ok' : ''}`;
@@ -75,8 +79,8 @@
       a.onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); history.pushState(null, '', a.href); open(t); };
       return a;
     }));
-    const topic = TOPICS.find((x) => x.tasks[0] === task.id) || TOPICS.find((x) => x.tasks.includes(task.id));
-    $('tMeta').textContent = `Terraform · ${topic.name} · ~${task.minutes} хв`;
+    const topic = topicOf(task);
+    $('tMeta').textContent = `${topic.area.name} · ${topic.name} · ~${task.minutes} хв`;
     $('tTitle').textContent = task.title;
     $('tText').innerHTML = task.text.map((p) => `<p>${p}</p>`).join('');
     $('bLearn').href = `learn.html?t=${topic.id}`;

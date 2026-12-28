@@ -1,5 +1,5 @@
 /* Карта ролі інфраструктурного інженера. Готові теми мають конспект у lessons.js, решта поки що лише напрям і документація.
- * after: з якої теми почати; tasks: id завдань із tasks.js; site: практика в інших розділах сайту [адреса, назва]. */
+ * after: з якої теми почати; tasks: id завдань із tasks.js і tasks-aws.js; site: практика в інших розділах сайту [адреса, назва]. */
 (function () {
   const T = 'https://developer.hashicorp.com/terraform/', A = 'https://docs.aws.amazon.com/', M = 'https://man7.org/linux/man-pages/';
   window.INFRA_AREAS = [
@@ -12,6 +12,15 @@
       { id: 'tf-import', name: 'Import наявних ресурсів', after: 'tf-state', tasks: ['import'], know: 'Import додає ресурс у state. Готово тоді, коли план не показує змін.', cmd: 'terraform plan -generate-config-out=generated.tf', doc: `${T}language/import` },
       { id: 'tf-modules', name: 'Модулі, count і for_each', after: 'tf-vars', tasks: ['foreach', 'moved'], know: 'Модуль це тека з кодом і входами. for_each дає екземплярам імена, count лише номери.', cmd: 'for_each = toset(["raw", "reports"])\nbucket   = "data-${each.key}"', doc: `${T}language/meta-arguments/for_each` },
       { id: 'tf-safe', name: 'Безпечні зміни', after: 'tf-drift', tasks: ['replace'], know: 'Шукай у плані forces replacement. Для даних додавай prevent_destroy і захист у самій хмарі.', cmd: 'terraform plan | grep -E "replace|destroy"', doc: `${T}language/meta-arguments/lifecycle` },
+    ] },
+    { id: 'cloud', name: 'Хмара: AWS', short: 'AWS', items: [
+      { id: 'cl-net', name: 'Мережа: VPC, маршрути, групи безпеки', tasks: ['aws-route', 'aws-sg'], know: 'Підмережу робить публічною маршрут на інтернет-шлюз. Групи безпеки дозволяють трафік і пам’ятають з’єднання.', cmd: 'aws ec2 describe-route-tables\naws ec2 describe-security-groups', doc: `${A}vpc/latest/userguide/what-is-amazon-vpc.html` },
+      { id: 'cl-iam', name: 'IAM: ролі та політики', tasks: ['aws-policy', 'aws-role'], know: 'Хто, що й над чим може робити. Ролі з тимчасовими ключами замість вічних, найменші права.', cmd: 'aws sts get-caller-identity\naws iam simulate-principal-policy …', doc: `${A}IAM/latest/UserGuide/best-practices.html` },
+      { id: 'cl-comp', name: 'Сервери, балансувальник, автомасштабування', after: 'cl-net', tasks: ['aws-alb'], know: 'Сервер можна замінити будь-якої миті. Справність вирішує перевірка, тож вона має казати правду.', cmd: 'aws elbv2 describe-target-health \\\n  --target-group-arn …', doc: `${A}autoscaling/ec2/userguide/what-is-amazon-ec2-auto-scaling.html` },
+      { id: 'cl-s3', name: 'S3: доступ і збереження даних', after: 'cl-iam', tasks: ['aws-public'], know: 'Block Public Access увімкнено завжди. Доступ чужому акаунту дають поіменно, а не зірочкою.', cmd: 'aws s3api get-bucket-policy-status \\\n  --bucket …', doc: `${A}AmazonS3/latest/userguide/access-control-block-public-access.html` },
+      { id: 'cl-rel', name: 'Надійність і відновлення', after: 'cl-comp', tasks: ['aws-restore'], know: 'RPO це скільки даних можна втратити, RTO скільки часу можна лежати. Копія, яку не відновлювали, не рахується.', cmd: 'aws rds restore-db-instance-to-point-in-time …', doc: `${A}wellarchitected/latest/reliability-pillar/welcome.html` },
+      { id: 'cl-watch', name: 'CloudTrail і CloudWatch', after: 'cl-iam', tasks: ['aws-trail'], know: 'CloudTrail каже, хто що змінив, CloudWatch показує, як система почувається.', cmd: 'aws cloudtrail lookup-events \\\n  --lookup-attributes AttributeKey=…', doc: `${A}awscloudtrail/latest/userguide/view-cloudtrail-events.html` },
+      { id: 'cl-cost', name: 'Вартість', after: 'cl-net', tasks: ['aws-cost'], know: 'Дорого коштує не лише те, що працює: нічийні диски, трафік через NAT, вільні адреси.', cmd: 'aws ce get-cost-and-usage … \\\n  --group-by Type=DIMENSION,Key=USAGE_TYPE', doc: `${A}cost-management/latest/userguide/ce-what-is.html` },
     ] },
     { id: 'linux', name: 'Linux', short: 'Linux', items: [
       { id: 'lx-systemd', name: 'systemd і журнали', know: 'Служби, їхні залежності, автозапуск, перезапуск після падіння і пошук причини в журналі.', cmd: 'systemctl status nginx\njournalctl -u nginx -b -p err', doc: 'https://www.freedesktop.org/software/systemd/man/latest/systemctl.html' },
@@ -28,13 +37,6 @@
       { id: 'nt-tls', name: 'TLS і сертифікати', know: 'Ланцюжок сертифікатів, SNI, строки дії. Де саме завершується TLS.', cmd: 'openssl s_client -connect shop:443 \\\n  -servername shop.example.com', doc: 'https://docs.openssl.org/master/man1/openssl-s_client/' },
       { id: 'nt-lb', name: 'Балансування', know: 'Рівень 4 і рівень 7, перевірки справності, алгоритми, повторні спроби й таймаути.', cmd: 'curl -sv -o /dev/null https://shop.example.com', doc: 'https://nginx.org/en/docs/http/load_balancing.html' },
       { id: 'nt-dump', name: 'tcpdump', know: 'Коли журнали мовчать, дивись на пакети: чи прийшов SYN, чи є відповідь, хто розірвав з’єднання.', cmd: 'tcpdump -ni any port 443 and host 10.20.1.7', doc: 'https://www.tcpdump.org/manpages/tcpdump.1.html' },
-    ] },
-    { id: 'cloud', name: 'Хмара', short: 'Cloud', items: [
-      { id: 'cl-net', name: 'Мережа в хмарі', know: 'VPC, публічні й приватні підмережі, NAT, групи безпеки. Приклади з AWS, у Azure та GCP ідеї ті самі.', cmd: 'aws ec2 describe-route-tables', doc: `${A}vpc/latest/userguide/what-is-amazon-vpc.html` },
-      { id: 'cl-iam', name: 'IAM', know: 'Хто, що й над чим може робити. Ролі замість довгоживучих ключів, найменші права.', cmd: 'aws sts get-caller-identity', doc: `${A}IAM/latest/UserGuide/best-practices.html` },
-      { id: 'cl-comp', name: 'Сервери й автомасштабування', know: 'Образи, типи машин, групи масштабування. Сервер це витратний матеріал, а не улюбленець.', cmd: 'aws ec2 describe-instances', doc: `${A}AWSEC2/latest/UserGuide/concepts.html` },
-      { id: 'cl-rel', name: 'Надійність і відновлення', know: 'Зони та регіони, RTO і RPO, резервні копії, які справді пробували відновити.', cmd: 'aws rds describe-db-snapshots', doc: 'https://aws.amazon.com/architecture/well-architected/' },
-      { id: 'cl-cost', name: 'Вартість', know: 'За що платимо: час машин, диски, вихідний трафік, NAT. Теги, без яких рахунок не розкласти.', cmd: 'aws ce get-cost-and-usage …', doc: `${A}cost-management/latest/userguide/what-is-costmanagement.html` },
     ] },
     { id: 'k8s', name: 'Kubernetes', short: 'K8s', items: [
       { id: 'ks-arch', name: 'Кластер і його життєвий цикл', know: 'Створення, оновлення, RBAC, високодоступний control plane.', cmd: 'kubeadm upgrade plan', doc: 'https://kubernetes.io/docs/setup/production-environment/', site: [['../cka/map.html', 'Карта CKA']] },

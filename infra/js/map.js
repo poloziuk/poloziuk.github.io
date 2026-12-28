@@ -5,7 +5,7 @@
   const AREAS = window.INFRA_AREAS, ALL = window.INFRA_TOPICS, TASKS = window.INFRA_TASKS;
   const { LEVELS, solved, level, mark, reset } = window.INFRA_PROGRESS;
   const by = (id) => ALL.find((s) => s.id === id);
-  const ready = (s) => s.area.id === 'tf'; // теми з конспектом
+  const ready = (s) => s.tasks.length > 0; // теми з конспектом і завданнями
   const progress = (d) => d.items.reduce((a, s) => a + level(s), 0) / (d.items.length * 2);
   const total = () => Math.round((100 * AREAS.reduce((a, d) => a + progress(d), 0)) / AREAS.length);
   const suggestion = () => { const open = ALL.filter((s) => level(s) < 2); return open.find((s) => ready(s) && (!s.after || level(by(s.after)) > 0)) || open.find((s) => s.site.length) || open[0]; };
@@ -61,12 +61,17 @@
     if (nx && nx !== s) div.append('Далі раджу: ', jump(nx, `${nx.n}. ${nx.name} →`)); else div.append(nx ? 'З цієї теми раджу почати зараз.' : 'Усі теми позначено як «Вмію».');
     $('side').replaceChildren(...box, links, lev, div);
   }
+  function taskList(d) {
+    const ol = h('ol', 'tasks');
+    ol.append(...TASKS.filter((t) => d.items.some((s) => s.tasks.includes(t.id))).map((t) => { const li = h('li', solved[t.id] ? 'ok' : ''); li.append(link(`lab.html?task=${t.id}`, t.title), h('span', '', solved[t.id] ? '✔ розв’язано' : `~${t.minutes} хв`)); return li; }));
+    return ol;
+  }
   function drawLists() {
     $('count').textContent = `розв’язано ${TASKS.filter((t) => solved[t.id]).length} з ${TASKS.length}`;
-    $('tasks').replaceChildren(...TASKS.map((t) => { const li = h('li', solved[t.id] ? 'ok' : ''); li.append(link(`lab.html?task=${t.id}`, t.title), h('span', '', solved[t.id] ? '✔ розв’язано' : `~${t.minutes} хв`)); return li; }));
+    $('tasks').replaceChildren(...AREAS.filter((d) => d.items.some(ready)).flatMap((d) => [h('h3', '', d.name), taskList(d)]));
     $('domains').replaceChildren(...AREAS.map((d) => {
       const box = h('div', 'domain'), t = h('h3', '', d.name), bar = h('progress'), ul = h('ul');
-      t.append(h('span', '', d.id === 'tf' ? 'готово' : d.id === 'k8s' ? 'у CKA' : 'згодом'));
+      t.append(h('span', '', d.items.every(ready) ? 'готово' : d.id === 'k8s' ? 'у CKA' : 'згодом'));
       bar.max = 1; bar.value = progress(d); bar.setAttribute('aria-label', `Прогрес: ${d.name}`);
       d.items.forEach((s) => { const li = h('li', `l${level(s)}`), b = jump(s, ''); b.append(h('i', '', level(s) === 2 ? '✔' : String(s.n)), h('span', '', s.name)); li.append(b); ul.append(li); });
       box.append(t, bar, ul);

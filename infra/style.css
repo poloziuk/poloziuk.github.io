@@ -145,3 +145,8 @@ button { font: inherit; }
 .tasks span { color: var(--muted); font-size: 14px; }
 .tasks .ok span, .tasks .ok::before { color: var(--green); }
 .map-head .modes { margin-top: 20px; }
+#tasks h3 { margin: 22px 0 10px; font-size: 17px; }
+.areas { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; font-size: 14px; }
+.areas a { color: var(--muted); text-decoration: none; padding: 2px 0; }
+.areas a:hover { color: var(--text); }
+.areas a[aria-current] { color: var(--text); border-bottom: 2px solid var(--accent); }

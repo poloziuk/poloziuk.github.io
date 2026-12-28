@@ -1,7 +1,8 @@
-/* Термінал розділу Infra Engineer: робоча станція з текою ~/infra, terraform і aws для перегляду хмари. */
+/* Термінал розділу Infra Engineer: робоча станція з текою ~/infra.
+ * У завданнях із Terraform хмару змінює terraform, а aws її лише показує. У завданнях із AWS (w.aws) працює повний симулятор з aws.js. */
 (function () {
   const { terraform, errText, TYPES } = window.TF;
-  const { TfError } = window.HCL;
+  const { TfError } = window.HCL, AWS = window.AWS;
   class ShellError extends Error {}
   const die = (m) => { throw new ShellError(m); };
   const ROOT = '/home/engineer/infra';
@@ -20,11 +21,57 @@
     '  Адресу з лапками бери в одинарні: \'aws_s3_bucket.x["key"]\'',
   ].join('\n');
 
-  function tokenize(line) {
+  const HELP_AWS = [
+    'Команди:',
+    '  aws <сервіс> <команда> --параметр значення',
+    '      сервіси: ec2 · iam · s3 · s3api · elbv2 · autoscaling · rds · cloudtrail · ce · ssm · sts',
+    '      aws ec2 help                перелік команд сервісу',
+    '      aws ec2 create-route help   параметри команди',
+    '      --output table | text       інший вигляд, --query \'…\' вибирає поля',
+    '      --filters Name=vpc-id,Values=…   --policy-document file://policy.json',
+    '  aws ssm start-session --target i-…   зайти на сервер; там є curl, nc, psql, aws, exit',
+    '  Файли: ls · cat · vim <файл> · cp · mv · rm · grep · sed -i · head · tail · diff',
+    '  Також: ID=$(aws … --output text) і далі $ID · | grep · > файл · && · Tab · ↑/↓ · clear',
+  ].join('\n');
+
+  /* Ділить рядок за && і ; поза лапками та дужками. */
+  function split(line) {
+    const out = [''], add = (x) => { out[out.length - 1] += x; };
+    let quote = null, deep = 0;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '\\' && quote !== "'") { add(c + (line[++i] ?? '')); continue; }
+      if (quote) { if (c === quote) quote = null; } else if (c === '"' || c === "'") quote = c;
+      else if (c === '(') deep++; else if (c === ')') deep--;
+      else if (c === '#' && !deep && (i === 0 || /\s/.test(line[i - 1]))) break;
+      else if (!deep && (c === ';' || line.startsWith('&&', i))) { out.push(''); if (c === '&') i++; continue; }
+      add(c);
+    }
+    return out.filter((x) => x.trim());
+  }
+
+  /* expand отримує {cmd} для $(…) або {name} для $NAME і повертає текст. */
+  function tokenize(line, expand) {
     const out = [];
     let cur = null, quote = null;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
+      if (c === '$' && quote !== "'") {
+        const v = line.slice(i).match(/^\$(?:\{(\w+)\}|([A-Za-z_]\w*))/);
+        let text = null;
+        if (v) { text = expand({ name: v[1] || v[2] }); i += v[0].length - 1; } else if (line[i + 1] === '(') {
+          let deep = 0, q = null, j = i + 1;
+          for (; j < line.length; j++) { const d = line[j]; if (q) { if (d === q) q = null; } else if (d === '"' || d === "'") q = d; else if (d === '(') deep++; else if (d === ')' && !--deep) break; }
+          if (j >= line.length) die('bash: незакрита дужка у $(…)');
+          text = expand({ cmd: line.slice(i + 2, j) }); i = j;
+        }
+        if (text !== null) {
+          if (quote || /^\w+=/.test(cur || '')) { cur = (cur ?? '') + text; continue; }
+          text.split(/\s+/).forEach((p, n) => { if (n) { if (cur !== null) out.push(cur); cur = null; } if (p) cur = (cur ?? '') + p; });
+          continue;
+        }
+      }
+      if (c === '\\' && !quote && /^\s+(\s|-|$)/.test(line.slice(i + 1))) continue;
       if (quote) { if (c === quote) quote = null; else if (quote === '"' && c === '\\' && /["\\$]/.test(line[i + 1] || '')) cur += line[++i]; else cur += c; continue; }
       if (c === '"' || c === "'") { quote = c; cur = cur ?? ''; continue; }
       if (c === '\\' && i + 1 < line.length) { cur = (cur ?? '') + line[++i]; continue; }
@@ -41,7 +88,7 @@
 
   class Shell {
     constructor(world, openEditor) { this.w = world; this.openEditor = openEditor; this.cwd = ''; this.pending = null; this.rest = []; }
-    prompt() { return this.pending ? '  Enter a value:' : `engineer@lab:~/infra${this.cwd && `/${this.cwd}`}$`; }
+    prompt() { return this.pending ? '  Enter a value:' : this.w.host ? `[ssm-user@ip-${this.w.host.PrivateIpAddress.replace(/\./g, '-')} ~]$` : `engineer@lab:~/infra${this.cwd && `/${this.cwd}`}$`; }
     get files() { return this.w.files; }
 
     path(p) {
@@ -52,12 +99,14 @@
       return full.slice(ROOT.length + 1);
     }
     read(p) {
+      if (this.w.host) return this.w.host._files[p] ?? die(`${p}: No such file or directory`);
       const f = this.path(p);
       if (f === 'terraform.tfstate' && this.w.states.local) return `${terraform(this.w.backend === 'local' ? this.w : { ...this.w, backend: 'local' }, ['state', 'pull'])}\n`;
       return this.files[f] ?? die(this.isDir(f) ? `${p}: Is a directory` : `${p}: No such file or directory`);
     }
     isDir(f) { return f === '' || Object.keys(this.files).some((x) => x.startsWith(`${f}/`)) || (this.w.dirs || []).includes(f); }
     write(p, text) {
+      if (this.w.host) die('На сервері файли не змінюємо: усе потрібне робиться через aws зі своєї машини.');
       const f = this.path(p), dir = f.includes('/') ? f.replace(/\/[^/]*$/, '') : '';
       if (/(^|\/)terraform\.tfstate/.test(f)) die('State руками не правлять: одна помилка, і Terraform втратить ресурси. Для цього є terraform state.');
       if (this.isDir(f)) die(`${p}: Is a directory`);
@@ -76,18 +125,20 @@
       const chunks = [];
       try {
         if (this.pending) { const next = this.pending; this.pending = null; chunks.push(next(line.trim())); } else {
-          const seqs = [[]];
-          tokenize(line).forEach((t) => (t.op === '&&' || t.op === ';' ? seqs.push([]) : seqs[seqs.length - 1].push(t)));
-          this.rest = seqs.filter((s) => s.length);
+          this.rest = split(line);
         }
-        while (this.rest.length && !this.pending) { const o = this.pipeline(this.rest.shift()); if (o) chunks.push(o); }
+        while (this.rest.length && !this.pending) { const o = this.line(this.rest.shift()); if (o) chunks.push(o); }
       } catch (e) {
         this.rest = [];
         if (e instanceof TfError) chunks.push(errText(e, this.files));
-        else if (e instanceof ShellError) chunks.push(e.message);
+        else if (e instanceof ShellError || e instanceof AWS.AwsError) chunks.push(e.message);
         else throw e;
       }
       return chunks.join('\n');
+    }
+    line(src) {
+      const t = tokenize(src, (x) => (x.name !== undefined ? this.w.env[x.name] ?? '' : split(x.cmd).map((c) => this.line(c)).filter(Boolean).join('\n').trim()));
+      return t.length ? this.pipeline(t) : '';
     }
     pipeline(tokens) {
       const r = tokens.findIndex((t) => t.op === '>' || t.op === '>>'), dest = r >= 0 ? tokens[r + 1] : null;
@@ -107,13 +158,19 @@
       const input = (f) => (f ? this.read(f) : stdin ?? die(`${cmd}: потрібен файл`));
       const lines = (t) => { const l = t.split('\n'); if (l[l.length - 1] === '') l.pop(); return l; };
       const count = () => Number((a.join(' ').match(/-n?\s*(\d+)/) || [0, 10])[1]);
+      const set = cmd.match(/^([A-Za-z_]\w*)=([\s\S]*)$/);
+      if (set && !a.length) { this.w.env[set[1]] = set[2]; return ''; }
+      if (this.w.host && cmd === 'ls') return Object.keys(this.w.host._files).join('\n');
+      if (this.w.host && !['cat', 'head', 'tail', 'grep', 'wc', 'echo', 'clear', 'help'].includes(cmd)) return AWS.host(this.w, this.w.host, [cmd, ...a]);
+      if (cmd === 'jq') die('jq тут немає. Поля вибирає сама команда aws: --query');
       switch (cmd) {
         case 'terraform': case 'tf': {
+          if (this.w.aws) die('terraform: у цьому завданні працюємо напряму через aws. У житті таку зміну варто одразу перенести й у код.');
           if (this.cwd) die('terraform: у симуляторі кореневий модуль один, ~/infra. Повернись туди: cd ~/infra');
           return terraform(this.w, a, (text, next) => { if (stdin !== null) return `${text}\n\n${next(stdin.trim().split('\n')[0])}`; this.pending = next; return text; });
         }
-        case 'aws': return this.aws(a);
-        case 'help': case '?': return HELP;
+        case 'aws': return this.w.aws ? AWS.run(this.w, a, (p) => this.read(p)) : this.aws(a);
+        case 'help': case '?': return this.w.aws ? HELP_AWS : HELP;
         case 'whoami': return 'engineer';
         case 'hostname': return 'lab';
         case 'pwd': return ROOT + (this.cwd && `/${this.cwd}`);
@@ -216,6 +273,7 @@
     }
 
     words() {
+      if (this.w.aws) return [...new Set(AWS.words(this.w))];
       const base = ['terraform', 'init', 'validate', 'plan', 'apply', 'destroy', 'fmt', 'output', 'show', 'state', 'list', 'mv', 'rm', 'pull', 'import', 'force-unlock', '-auto-approve', '-out=', '-var-file=', '-var', '-target=', '-replace=', '-refresh-only', '-generate-config-out=', '-migrate-state', '-reconfigure', 'aws', 's3', 's3api', 'ec2', 'rds', 'describe-instances', 'describe-security-groups', 'describe-vpcs', 'describe-subnets', 'describe-db-instances', 'get-bucket-tagging', 'get-bucket-versioning', '--bucket', 'help', 'clear', 'cat', 'vim', 'grep', 'export', 'mkdir'];
       const state = Object.keys(this.w.states[this.w.backend || 'local']?.resources || {});
       return [...new Set([...base, ...Object.keys(this.files).flatMap((p) => (this.cwd && p.startsWith(`${this.cwd}/`) ? [p, p.slice(this.cwd.length + 1)] : [p])), ...state, ...Object.keys(TYPES)])];
