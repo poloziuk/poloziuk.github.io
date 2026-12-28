@@ -128,7 +128,7 @@
       why: 'У сервісу три різні порти: <code>port</code> для клієнтів усередині кластера, <code>targetPort</code> у поді та <code>nodePort</code> на кожній ноді. Іменований <code>targetPort</code> дає змогу змінити номер порту в контейнері, не чіпаючи сервіс. У headless-сервісу немає спільної адреси, тож DNS віддає адреси подів, і саме так знаходять одне одного поди StatefulSet.',
     },
     {
-      after: 'nodeport', id: 'ingress', weight: 5, domain: 'Services & Networking', title: 'Одна адреса для бібліотеки', host: 'lab-ingress', minutes: 7,
+      after: 'nodeport', id: 'ingress', weight: 4, domain: 'Services & Networking', title: 'Одна адреса для бібліотеки', host: 'lab-ingress', minutes: 7,
       text: [
         'У namespace <code>library</code> працюють сервіси <code>catalog</code> і <code>reader-api</code>. Створи Ingress <code>library</code> для хоста <code>library.example</code>. Його має обслуговувати контролер, який уже є в кластері.',
         '1. <code>/api</code> і все, що під ним, веде на <code>reader-api</code>.',

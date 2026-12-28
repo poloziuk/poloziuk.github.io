@@ -61,7 +61,7 @@
 
   const add = [
     {
-      after: 'upgrade', id: 'drain', weight: 4, domain: 'Cluster Architecture', title: 'Нода йде на ремонт', host: 'lab-drain', minutes: 7,
+      after: 'upgrade', id: 'drain', weight: 3, domain: 'Cluster Architecture', title: 'Нода йде на ремонт', host: 'lab-drain', minutes: 7,
       text: [
         'На <code>worker-1</code> мінятимуть диск. Звільни ноду від подів і залиш її закритою для нових. Поди DaemonSet можуть лишитися.',
         'На ній працює кошик магазину: Deployment <code>cart</code> у namespace <code>shop</code>. Увесь час мають працювати щонайменше <code>2</code> його поди, за цим стежить PodDisruptionBudget <code>cart</code>.',
@@ -126,7 +126,7 @@
       why: 'У маніфесті було дві описки: неправильна назва файлу ключа і переставлені цифри в порту etcd (<code>2397</code> замість <code>2379</code>). Другу видно лише після виправлення першої, тому після кожної зміни перечитуй лог. На справжньому кластері kubelet підхоплює новий маніфест не миттєво, зачекай до хвилини.',
     },
     {
-      after: 'kustomize', id: 'crd', weight: 4, domain: 'Cluster Architecture', title: 'Оператор резервних копій', host: 'lab-crd', minutes: 7,
+      after: 'kustomize', id: 'crd', weight: 2, domain: 'Cluster Architecture', title: 'Оператор резервних копій', host: 'lab-crd', minutes: 7,
       text: [
         'У теці <code>/home/candidate/backup-operator</code> лежать маніфести оператора: CRD і Deployment.',
         '1. Встанови CRD та оператор.',

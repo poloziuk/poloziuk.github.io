@@ -139,7 +139,7 @@
         if (!direct) at = this.targetPort(sp, to);
         if (at === undefined) return refused;
       } else to = this.pods().find((x) => ipOf(x) === host);
-      if (!to || !this.allowed({ ns, labels: from.metadata.labels }, { ns: to.metadata.namespace, labels: to.metadata.labels }, at)) return late;
+      if (!to || this.apart?.(from, to) || !this.allowed({ ns, labels: from.metadata.labels }, { ns: to.metadata.namespace, labels: to.metadata.labels }, at)) return late;
       return this.listens(to, at) ? null : refused;
     }
     svcIP(s) { return s.spec.clusterIP || `10.96.14.${parseInt([...hash(s.metadata.namespace + '/' + s.metadata.name)].map((c) => c.charCodeAt(0)).join(''), 10) % 250 + 2}`; }
@@ -170,7 +170,7 @@
     podEvents(p) {
       const [s, msg, more = []] = this.podStatus(p);
       const out = more.map(([reason, m]) => [reason === 'Killing' ? 'Normal' : 'Warning', reason, m]);
-      if (msg) out.push(['Warning', { Pending: 'FailedScheduling', CrashLoopBackOff: 'BackOff', ContainerCreating: 'FailedMount' }[s] || 'Failed', s === 'CrashLoopBackOff' ? 'Back-off restarting failed container' : msg]);
+      if (msg) out.push(['Warning', { Pending: 'FailedScheduling', CrashLoopBackOff: 'BackOff', ContainerCreating: /sandbox/.test(msg) ? 'FailedCreatePodSandBox' : 'FailedMount' }[s] || 'Failed', s === 'CrashLoopBackOff' ? 'Back-off restarting failed container' : msg]);
       return out;
     }
     podStatus(p) {
@@ -255,7 +255,7 @@
         }));
       };
       if (o.kind === 'Pod') checkPod(o.spec, 'spec');
-      if (o.kind === 'Deployment') {
+      if (o.kind === 'Deployment' || o.kind === 'DaemonSet') {
         if (!o.spec?.selector) inv('spec.selector', 'Required value');
         if (!o.spec.template?.metadata?.labels || !matches(o.spec.selector, o.spec.template.metadata.labels)) inv('spec.template.metadata.labels', '`selector` does not match template `labels`');
         if (o.spec.replicas !== undefined && (!Number.isInteger(o.spec.replicas) || o.spec.replicas < 0)) inv('spec.replicas', 'має бути невід’ємним цілим числом');
@@ -421,19 +421,26 @@
           const rows = cl.pods(all ? null : ns).flatMap((p) => cl.podEvents(p).map(([type, reason, m]) => [type, reason, `pod/${p.metadata.name}`, m]));
           return rows.length ? table([['TYPE', 'REASON', 'OBJECT', 'MESSAGE'], ...rows]) : `No resources found in ${ns} namespace.`;
         }
-        const kinds = pos[1] === 'all' ? ['Pod', 'Service', 'Deployment'] : (pos[1] || die('error: You must specify the type of resource to get')).includes(',') ? pos[1].split(',').map(kindOf) : null;
+        const kinds = pos[1] === 'all' ? ['Pod', 'Service', 'DaemonSet', 'Deployment'] : (pos[1] || die('error: You must specify the type of resource to get')).includes(',') ? pos[1].split(',').map(kindOf) : null;
         const jobs = kinds ? kinds.map((k) => [k, null]) : targets(pos.slice(1));
         const parts = [];
         const groups = {};
         jobs.forEach(([k, n]) => { groups[k] = groups[k] || []; if (n) groups[k].push(must(k, n)); else groups[k].push(...cl.list(k, all ? null : ns).filter(selector())); });
         for (const [kind, list] of Object.entries(groups)) {
           if (out === 'yaml') { parts.push(list.length === 1 && jobs[0][1] ? dump(visible(list[0])) : list.map((x) => dump(visible(x))).join('\n---\n')); continue; }
-          if (out?.startsWith('jsonpath')) { parts.push(jsonpath(out, jobs[0][1] && list.length === 1 ? visible(list[0]) : { items: list.map(visible) })); continue; }
+          if (out?.startsWith('jsonpath')) { const live = (o) => {
+              const v = visible(o);
+              if (kind !== 'Pod') return v;
+              const [state] = cl.podStatus(o), at = cl.nodeFor(o), up = state !== 'Pending' && state !== 'ContainerCreating';
+              return { ...v, spec: { ...v.spec, ...(state === 'Pending' ? {} : { nodeName: at }) }, status: { phase: up ? 'Running' : 'Pending', ...(up ? { podIP: ipOf(o) } : {}), ...(state === 'Pending' ? {} : { hostIP: nodeIP(at) }) } };
+            };
+            parts.push(jsonpath(out, jobs[0][1] && list.length === 1 ? live(list[0]) : { items: list.map(live) })); continue; }
           if (out === 'name') { parts.push(list.map((x) => `${full(kind)}/${x.metadata.name}`).join('\n')); continue; }
           if (out && out !== 'wide') die(`error: формат "${out}" симулятор не підтримує, є wide, yaml, name, jsonpath`);
           if (!list.length) { if (!kinds) parts.push(namespaced(kind) && !all ? `No resources found in ${ns} namespace.` : 'No resources found'); continue; }
           let rows = [COLS[kind]?.head || ['NAME', 'AGE'], ...list.map((o) => (COLS[kind]?.row || ((c, x) => [x.metadata.name, c.age(c.key(kind, x.metadata.namespace, x.metadata.name))]))(cl, o))];
-          if (kind === 'Pod' && out === 'wide') rows = rows.map((r, i) => [...r, i ? (cl.podStatus(list[i - 1])[0] === 'Pending' ? '<none>' : ipOf(list[i - 1])) : 'IP', i ? (cl.podStatus(list[i - 1])[0] === 'Pending' ? '<none>' : cl.nodeFor(list[i - 1])) : 'NODE']);
+          if (kind === 'Pod' && out === 'wide') rows = rows.map((r, i) => [...r, i ? (['Pending', 'ContainerCreating'].includes(cl.podStatus(list[i - 1])[0]) ? '<none>' : ipOf(list[i - 1])) : 'IP', i ? (cl.podStatus(list[i - 1])[0] === 'Pending' ? '<none>' : cl.nodeFor(list[i - 1])) : 'NODE']);
+          if (kind === 'Node' && out === 'wide') rows = rows.map((r, i) => [...r, ...(i ? [nodeIP(r[0]), 'containerd://2.1.4'] : ['INTERNAL-IP', 'CONTAINER-RUNTIME'])]);
           if (all && namespaced(kind)) rows = rows.map((r, i) => [i ? list[i - 1].metadata.namespace : 'NAMESPACE', ...r]);
           if (f('show-labels')) rows = rows.map((r, i) => [...r, i ? labelStr(list[i - 1].metadata.labels) : 'LABELS']);
           if (f('no-headers')) rows.shift();
@@ -555,6 +562,15 @@
       }
 
       case 'rollout': {
+        const [rk, rn] = pos[2]?.includes('/') ? pos[2].split('/') : [pos[2], pos[3]];
+        if (rk && kindOf(rk) === 'DaemonSet') {
+          const s = must('DaemonSet', rn), want = cl.daemonNodes(s).length, up = cl.running(s);
+          if (pos[1] === 'status') return up < want ? `Waiting for daemon set "${rn}" rollout to finish: ${up} of ${want} updated pods are available...\n# симулятор не чекає: поди не працюють` : `daemon set "${rn}" successfully rolled out`;
+          if (pos[1] !== 'restart') die('error: для daemonset у симуляторі є rollout status і restart');
+          const c = clone(s); c.spec.template.metadata.annotations = { 'kubectl.kubernetes.io/restartedAt': new Date().toISOString() };
+          cl.put(c, 'apply');
+          return `daemonset.apps/${rn} restarted`;
+        }
         const d = deployOf(pos[2], pos[3]);
         const k = cl.key('Deployment', d.metadata.namespace, d.metadata.name);
         const revs = cl.w.revs[k];
@@ -593,7 +609,7 @@
       }
 
       case 'logs': {
-        const own = /^deploy\w*(\.apps)?\//.test(pos[1] || '') ? deployOf(pos[1]).spec.selector : null;
+        const own = /^(deploy\w*|ds|daemonsets?)(\.apps)?\//.test(pos[1] || '') ? must(kindOf(pos[1].split('/')[0]), pos[1].split('/')[1]).spec.selector : null;
         const p = own ? cl.pods(ns).find((x) => matches(own, x.metadata.labels)) || die('error: no pods found') : !pos[1] && f('selector') ? cl.pods(ns).find(selector()) || die(`No resources found in ${ns} namespace.`) : must('Pod', (pos[1] || die('error: expected POD')).replace(/^pods?\//, ''));
         const cs = [...p.spec.containers, ...sidecars(p)].map((c) => c.name), c = f('c') || f('container') || cs[0], prev = !!(f('previous') || f('p'));
         if (!cs.includes(c)) die(`error: container ${c} is not valid for pod ${p.metadata.name} (є: ${cs.join(', ')})`);
@@ -606,7 +622,7 @@
       }
 
       case 'exec': {
-        const own = /^deploy\w*(\.apps)?\//.test(pos[1] || '') ? deployOf(pos[1]).spec.selector : null;
+        const own = /^(deploy\w*|ds|daemonsets?)(\.apps)?\//.test(pos[1] || '') ? must(kindOf(pos[1].split('/')[0]), pos[1].split('/')[1]).spec.selector : null;
         const p = own ? cl.pods(ns).find((x) => matches(own, x.metadata.labels)) || die('error: no pods found') : must('Pod', (pos[1] || die('error: expected POD')).replace(/^pods?\//, ''));
         const cmd = rest || die('error: потрібно: kubectl exec <pod> -- <команда>');
         if (cl.podStatus(p)[0] !== 'Running') die(`error: unable to upgrade connection: container not running`);
@@ -637,13 +653,14 @@
     }
   }
 
-  const ipOf = (p) => { const h = hash(`${p.metadata.namespace}/${p.metadata.name}`); return `10.244.1.${(h.charCodeAt(0) * 7 + h.charCodeAt(1) * 31 + h.charCodeAt(2)) % 250 + 2}`; };
+  const nodeIP = (name) => `192.168.10.${(/^cp/.test(name) ? 10 : 20) + Number((name.match(/\d+$/) || [1])[0])}`;
+  const ipOf = (p) => { if (p.spec.hostNetwork && p.spec.nodeName) return nodeIP(p.spec.nodeName); const h = hash(`${p.metadata.namespace}/${p.metadata.name}`), node = p.spec.nodeName; return `10.244.${node ? (/^cp/.test(node) ? 0 : Number((node.match(/\d+$/) || [1])[0])) : 1}.${(h.charCodeAt(0) * 7 + h.charCodeAt(1) * 31 + h.charCodeAt(2)) % 250 + 2}`; };
   const ag = (c, o) => c.age(c.key(o.kind, o.metadata.namespace, o.metadata.name));
   const COLS = {
     Pod: { head: ['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE'], row: (c, o) => { const s = c.podStatus(o)[0]; const n = o.spec.containers.length + sidecars(o).length; return [o.metadata.name, `${c.ready(o) ? n : 0}/${n}`, s, s === 'CrashLoopBackOff' ? 14 : c.w.restarts?.[`${o.metadata.namespace}/${o.metadata.name}`] || 0, o._age]; } },
     Deployment: { head: ['NAME', 'READY', 'UP-TO-DATE', 'AVAILABLE', 'AGE'], row: (c, o) => { const n = o.spec.replicas ?? 1; const bad = c.badImage(o.spec.template.spec); const k = c.key('Deployment', o.metadata.namespace, o.metadata.name); const ok = !bad ? c.running(o) : c.w.revs[k].some((t) => !c.badImage(t.spec)) ? n : 0; return [o.metadata.name, `${ok}/${n}`, bad ? Math.min(1, n) : n, ok, c.w.born[k] ? c.age(k) : '14d']; } },
     Service: { head: ['NAME', 'TYPE', 'CLUSTER-IP', 'PORT(S)', 'SELECTOR'], row: (c, o) => [o.metadata.name, o.spec.type || 'ClusterIP', c.svcIP(o), o.spec.ports.map((p) => `${p.port}/${p.protocol || 'TCP'}`).join(','), labelStr(o.spec.selector)] },
-    Node: { head: ['NAME', 'STATUS', 'ROLES', 'AGE', 'VERSION'], row: (c, o) => [o.metadata.name, (c.nodeReady(o.metadata.name) ? 'Ready' : 'NotReady') + (o.spec?.unschedulable ? ',SchedulingDisabled' : ''), o.metadata.labels?.['node-role.kubernetes.io/control-plane'] !== undefined ? 'control-plane' : '<none>', '14d', o.status?.nodeInfo?.kubeletVersion || 'v1.37.0'] },
+    Node: { head: ['NAME', 'STATUS', 'ROLES', 'AGE', 'VERSION'], row: (c, o) => [o.metadata.name, (c.nodeReady(o.metadata.name) ? 'Ready' : 'NotReady') + (o.spec?.unschedulable ? ',SchedulingDisabled' : ''), o.metadata.labels?.['node-role.kubernetes.io/control-plane'] !== undefined ? 'control-plane' : '<none>', ag(c, o), o.status?.nodeInfo?.kubeletVersion || 'v1.37.0'] },
     Namespace: { head: ['NAME', 'STATUS', 'AGE'], row: (c, o) => [o.metadata.name, 'Active', ag(c, o)] },
     PersistentVolumeClaim: { head: ['NAME', 'STATUS', 'CAPACITY', 'ACCESS MODES', 'STORAGECLASS', 'AGE'], row: (c, o) => { const b = c.pvcBound(o); return [o.metadata.name, b ? 'Bound' : 'Pending', b ? o.spec.resources.requests.storage : '', b ? o.spec.accessModes.map((m) => m.replace(/[a-z]/g, '')).join(',') : '', c.scOf(o) || '', ag(c, o)]; } },
     PersistentVolume: { head: ['NAME', 'CAPACITY', 'RECLAIM POLICY', 'STATUS', 'CLAIM', 'STORAGECLASS'], row: (c, o) => [o.metadata.name, o.spec.capacity.storage, o.spec.persistentVolumeReclaimPolicy, 'Bound', `${o.spec.claimRef.namespace}/${o.spec.claimRef.name}`, o.spec.storageClassName] },
@@ -661,10 +678,10 @@
     L.push(`Labels:       ${labelStr(o.metadata.labels)}`);
     let ev = '';
     if (o.kind === 'Node') {
-      const ok = cl.nodeReady(o.metadata.name);
+      const ok = cl.nodeReady(o.metadata.name), net = cl.w.cni?.(cl, o.metadata.name);
       L.push(`Taints:       ${(o.spec?.taints || []).map((t) => `${t.key}${t.value ? '=' + t.value : ''}:${t.effect}`).join('\n              ') || '<none>'}`);
       if (o.status?.allocatable) L.push(`Allocatable:  cpu ${o.status.allocatable.cpu}, зайнято ${cl.cpuUsed(o.metadata.name)}`);
-      L.push('Conditions:', table([['  Type', 'Status', 'Reason', 'Message'], ['  Ready', ok ? 'True' : 'Unknown', ok ? 'KubeletReady' : 'NodeStatusUnknown', ok ? 'kubelet is posting ready status' : 'Kubelet stopped posting node status.']]));
+      L.push('Conditions:', table([['  Type', 'Status', 'Reason', 'Message'], ['  Ready', ...(ok ? ['True', 'KubeletReady', 'kubelet is posting ready status'] : net ? ['False', 'KubeletNotReady', `container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: ${net}`] : ['Unknown', 'NodeStatusUnknown', 'Kubelet stopped posting node status.'])]]));
       return L.join('\n');
     }
     if (o.kind === 'Pod') { L.push(`Status:       ${cl.podStatus(o)[0]}`, `Ready:        ${cl.ready(o) ? 'True' : 'False'}`); ev = cl.podEvents(o).map((e) => e.join('  ')).join('\n  ').replace(/(restarting failed container)$/, '$1 (дивись також kubectl logs)'); }
@@ -693,7 +710,8 @@
     '                   autoscale · taint · explain · api-resources · create priorityclass',
     '  crictl ps -a · crictl logs <id> на ноді, коли kubectl мовчить',
     '  helm repo · search · show · install · upgrade · list · get · history · rollback · template',
-    '  На нодах: apt-get · apt-cache madison · apt-mark · kubeadm upgrade',
+    '  На нодах: apt-get · apt-cache madison · apt-mark · kubeadm upgrade|init|join|token|reset',
+    '            sysctl · swapoff · swapon · tee · mv · chown · containerd config default',
     '  curl http://<адреса>/<шлях> там, де є Gateway чи Ingress, і http://<нода>:<nodePort>',
     '  Генерація YAML: k create deploy x --image=nginx --dry-run=client -o yaml > x.yaml',
     '  Також: | grep, | head, | tail, | wc -l, > файл, &&, Tab, ↑/↓, clear',
@@ -729,7 +747,7 @@
     prompt() { return `${this.root ? 'root' : 'candidate'}@${this.host}:~${this.root ? '#' : '$'}`; }
     get files() { return (this.w.hosts[this.host].files = this.w.hosts[this.host].files || {}); }
     path(p) {
-      const abs = p.startsWith('/') ? p : `${this.root ? '/root' : '/home/candidate'}/${p.replace(/^~(\/|$)/, '')}`;
+      const abs = p.startsWith('/') ? p : `${this.root ? '/root' : '/home/candidate'}/${p.replace(/^(~|\$HOME|\$\{HOME\})(\/|$)/, '')}`;
       const out = [];
       abs.split('/').forEach((x) => { if (x === '..') out.pop(); else if (x && x !== '.') out.push(x); });
       return '/' + out.join('/');
@@ -767,6 +785,7 @@
       let data = null;
       for (const c of cmds) { if (!c.length) die('bash: syntax error near unexpected token `|\''); data = this.run(c, data, this.root); }
       if (r < 0) return data;
+      if (dest === '/dev/null') return '';
       if (!this.canWrite(dest, this.root)) die(`bash: ${dest}: Permission denied`);
       this.needDir(dest);
       const p = this.path(dest);
@@ -776,7 +795,7 @@
 
     run(argv, stdin, root) {
       const [cmd, ...a] = argv;
-      this.prevRaw = this.raw; this.raw = cmd === 'echo' && a[0] === '-n'; // echo -n не додає переносу рядка
+      if (cmd !== 'sudo') { this.prevRaw = this.raw; this.raw = cmd === 'echo' && a[0] === '-n'; } // echo -n не додає переносу рядка
       const args = a.filter((x) => !x.startsWith('-'));
       const H = this.w.hosts;
       const input = (file) => (file ? this.read(file) : stdin ?? die(`${cmd}: потрібен файл`));
@@ -787,7 +806,8 @@
         case 'hostname': return this.host;
         case 'pwd': return root ? '/root' : '/home/candidate';
         case 'echo': return (this.raw ? a.slice(1) : a).join(' ');
-        case 'alias': case 'export': case 'source': case 'set': return '';
+        case 'export': { const k = a.join(' ').match(/^KUBECONFIG=(\S*)/); if (k) this.kubeconfig = k[1]; return ''; }
+        case 'alias': case 'source': case 'set': return '';
         case 'cd': return die('bash: cd: симулятор завжди працює з домашньої теки, вказуй повні шляхи');
         case 'ssh': {
           const h = (args[0] || die('usage: ssh <host>')).split('@').pop();
@@ -805,11 +825,14 @@
           if (['-i', '-s', 'su'].includes(a[0]) || (a[0] === 'bash' && a.length === 1)) { this.root = true; return ''; }
           if (!a.length) die('usage: sudo <команда> або sudo -i');
           return this.run(a, stdin, true);
-        case 'k': case 'kubectl':
+        case 'k': case 'kubectl': {
           if (this.host === 'base') die(`bash: ${cmd}: command not found\nНа базовому хості немає kubectl. Спершу ssh на хост із завдання.`);
           if (this.host === this.w.ctx && this.w.apiDown?.(this.w)) die('The connection to the server 192.168.10.11:6443 was refused - did you specify the right host or port?');
           if (this.host !== this.w.ctx) die('E: The connection to the server localhost:8080 was refused - did you specify the right host or port?');
+          const no = this.w.kube?.(this, root, a);
+          if (no) die(no);
           return kubectl(this.cl, a, { shell: this, read: (p) => (p === '-' ? stdin ?? die('error: stdin порожній') : this.read(p)), edit: (t, x, s) => this.edit(t, x, s) });
+        }
         case 'ls': {
           const dir = args[0] ? this.path(args[0]) : root ? '/root' : '/home/candidate';
           if (this.files[dir] !== undefined) return args[0];
@@ -832,12 +855,16 @@
         }
         case 'cat': case 'less': case 'more': return (args.length ? args : [undefined]).map((p) => input(p).replace(/\n$/, '')).join('\n');
         case 'rm': return args.map((p) => { this.read(p); if (!this.canWrite(p, root)) die(`rm: cannot remove '${p}': Permission denied`); delete this.files[this.path(p)]; return ''; }).join('');
-        case 'cp': {
+        case 'cp': case 'mv': {
           const [s, d] = args;
-          if (!d) die('cp: missing destination file operand');
+          if (!d) die(`${cmd}: missing destination file operand`);
+          if (!root && (cmd === 'mv' ? !this.canWrite(s, root) : this.path(s) === '/etc/kubernetes/admin.conf')) die(`${cmd}: cannot ${cmd === 'mv' ? 'move' : 'open'} '${s}': Permission denied`);
           if (!this.canWrite(d, root)) die(`cp: cannot create regular file '${d}': Permission denied`);
           this.needDir(d);
-          this.files[this.path(d) + (this.dirs().has(this.path(d)) ? '/' + s.split('/').pop() : '')] = this.read(s);
+          const from = this.path(s), text = this.read(s), to = this.path(d) + (this.dirs().has(this.path(d)) ? '/' + s.split('/').pop() : ''), own = (H[this.host].rootOwned = H[this.host].rootOwned || {});
+          if (cmd === 'mv') delete this.files[from];
+          this.files[to] = text;
+          if (root && to.startsWith('/home/candidate/')) own[to] = true; else delete own[to];
           return '';
         }
         case 'grep': {
@@ -854,11 +881,16 @@
         }
         case 'wc': { const t = input(args[0]).replace(/\n$/, ''); return String(t ? t.split('\n').length : 0); }
         case 'sed': {
-          const m = (args[0] || '').match(/^s(.)((?:\\.|(?!\1).)*)\1((?:\\.|(?!\1).)*)\1(g?)$/)?.map((x) => x.replace(/\\([^\w\s])/g, '$1'));
-          if (!a.some((x) => x.startsWith('-i')) || !m || !args[1]) die("sed: симулятор підтримує лише sed -i 's/старе/нове/' <файл>");
+          const m = (args[0] || '').match(/^(?:\/((?:\\.|[^/])*)\/\s*)?(?:(d)|s(.)((?:\\.|(?!\3).)*)\3((?:\\.|(?!\3).)*)\3(g?))$/);
+          if (!a.some((x) => x.startsWith('-i')) || !m || (m[2] && !m[1]) || !args[1]) die("sed: симулятор підтримує лише sed -i 's/старе/нове/' <файл>, а також '/текст/ s/старе/нове/' і '/текст/d'");
           if (!this.canWrite(args[1], root)) die(`sed: couldn't open temporary file: Permission denied`);
-          const p = this.path(args[1]);
-          this.files[p] = this.read(args[1]).split('\n').map((l) => (m[4] ? l.split(m[2]).join(m[3]) : l.replace(m[2], () => m[3]))).join('\n');
+          // Шаблони тут буквальні, крім ^ на початку, $ в кінці та .*
+          const plain = (x) => x.replace(/\\([^\w\s])/g, '$1');
+          const re = (x, flags) => { const [, b, t, e] = plain(x).match(/^(\^?)([\s\S]*?)(\$?)$/); return new RegExp(b + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\.\\\*/g, '.*') + e, flags); };
+          const p = this.path(args[1]), where = m[1] === undefined ? null : re(m[1]);
+          const lines = this.read(args[1]).split('\n'), tail = lines[lines.length - 1] === '' ? [lines.pop()] : [];
+          const swap = (l) => l.replace(re(m[4], m[6]), (hit) => m[5].replace(/\\(.)|&/g, (x, c) => (x === '&' ? hit : /[\w\s]/.test(c) ? x : c)));
+          this.files[p] = [...(m[2] ? lines.filter((l) => !where.test(l)) : lines.map((l) => (where && !where.test(l) ? l : swap(l)))), ...tail].join('\n');
           return '';
         }
         case 'vim': case 'vi': case 'nano': {
@@ -904,10 +936,11 @@
       if (verb === 'enable') { if (!s.enabled) msg = `Created symlink /etc/systemd/system/multi-user.target.wants/${name}.service.`; s.enabled = true; }
       if (verb === 'disable') { s.enabled = false; msg = `Removed /etc/systemd/system/multi-user.target.wants/${name}.service.`; }
       if (verb === 'stop' || (verb === 'disable' && now)) { s.active = false; s.failed = false; }
-      if (['start', 'restart'].includes(verb) || (verb === 'enable' && now)) {
+      // Службу, що вже працює, start не чіпає: нову конфігурацію вона прочитає лише після restart.
+      if (verb === 'restart' || (!s.active && (verb === 'start' || (verb === 'enable' && now)))) {
         const err = s.check?.(host.files);
         s.active = !err; s.failed = !!err;
-        s.log = [...(s.log || []), err ? `${name}[2214]: ${err}` : `${name}[2391]: Started ${name}, node is Ready`];
+        s.log = [...(s.log || []), err ? `${name}[2214]: ${err}` : `${name}[2391]: Started ${name}${name === 'kubelet' ? ', node is Ready' : ''}`];
         if (!err) window.KubeSim.onStart?.(this, name);
         if (err) return [msg, `Job for ${name}.service failed because the control process exited with error code.`, `See "systemctl status ${name}" and "journalctl -u ${name}" for details.`].filter(Boolean).join('\n');
       }
@@ -917,12 +950,12 @@
     words() {
       const base = ['kubectl', 'ssh', 'exit', 'sudo', 'systemctl', 'journalctl', 'vim', 'cat', 'help', 'clear', 'get', 'describe', 'create', 'apply', 'delete', 'edit', 'scale', 'rollout', 'history', 'undo', 'status', 'restart', 'enable', 'start', 'set', 'image', 'resources', 'auth', 'can-i', 'exec', 'logs', 'run',
         'pods', 'nodes', 'deployment', 'service', 'namespace', 'serviceaccount', 'role', 'rolebinding', 'networkpolicy', 'pvc', 'storageclass', 'kubelet', '--dry-run=client', '--namespace', '--replicas=', '--image=', '--requests=', '--serviceaccount=', '--verb=', '--resource=', '--role=', '--show-labels', '--all-namespaces',
-        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', '--delete-emptydir-data', 'pdb', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', 'expose', 'annotate', 'top', 'ingress', 'ingressclass', 'pv', '--sort-by=cpu', '--sort-by=memory', '--previous', '--type=NodePort', '--port=', '--target-port=', '--class=', '--rule=', '--overwrite', 'secret', 'generic', '--from-literal=', '--from-file=', 'base64', '--create-namespace', '--version', '--set'];
+        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', '--delete-emptydir-data', 'pdb', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', 'daemonset', 'csidrivers', 'token', 'init', 'join', '--print-join-command', '--pod-network-cidr=', '--control-plane', '--certificate-key', '--upload-certs', 'phase', 'upload-certs', 'sysctl', '--system', 'swapoff', 'tee', 'containerd', 'chown', 'expose', 'annotate', 'top', 'ingress', 'ingressclass', 'pv', '--sort-by=cpu', '--sort-by=memory', '--previous', '--type=NodePort', '--port=', '--target-port=', '--class=', '--rule=', '--overwrite', 'secret', 'generic', '--from-literal=', '--from-file=', 'base64', '--create-namespace', '--version', '--set'];
       const files = this.host === 'base' ? [] : Object.keys(this.files).flatMap((p) => [p, p.split('/').pop()]);
       const objs = this.host === this.w.ctx ? [...Object.values(this.w.objs), ...this.cl.pods()].map((o) => o.metadata.name) : [];
       return [...new Set([...base, ...Object.keys(this.w.hosts), ...files, ...objs])];
     }
   }
 
-  window.KubeSim = { Shell, Cluster, CmdError, KINDS, COLS, COMMANDS, VERBS, VALIDATE, DESCRIBE, CREATE, EXEC, parseArgs, namespaced, group, full, die, clone, table, hash, matches, ipOf };
+  window.KubeSim = { Shell, Cluster, CmdError, KINDS, COLS, COMMANDS, VERBS, VALIDATE, DESCRIBE, CREATE, EXEC, parseArgs, namespaced, group, full, die, clone, table, hash, matches, ipOf, nodeIP };
 })();

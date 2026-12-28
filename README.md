@@ -8,12 +8,12 @@
 /assets/          спільні стилі й іконка для головної та каталогів
 /debug/           Debug Challenge: каталог сценаріїв
 /debug/play.html  гра; сценарій обирається через ?s=<id>
-/cka/             CKA Practice: 25 завдань у симуляторі термінала
+/cka/             CKA Practice: 30 завдань у симуляторі термінала
 /cka/map.html     карта тем іспиту з позначками прогресу
 /cka/learn.html   конспекти тем; тема обирається через ?t=<id>
 ```
 
-Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice завдання лежать у `cka/js/tasks.js`, `tasks-more.js` і `tasks-extra.js`; ядро симулятора в `kube.js`, DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`, а планувальник, PodDisruptionBudget, HPA, CRD і crictl у `workloads.js`, ConfigMap, Secret і проби в `config.js`, PV, StorageClass і sidecar у `storage.js`, типи сервісів, Ingress і `kubectl top` у `network.js`. Теми карти описані в `skills.js`, конспекти до них у `lessons.js` і `lessons-more.js` (розмітка пояснена на початку файлу). «Іспит» бере випадкову добірку на 120 хвилин: кожен розділ отримує час за своєю вагою, тож нові завдання його не подовжують. Прогрес зберігається лише в localStorage (`cka.solved`, `cka.map`). Умови мають бути власними: правила іспиту забороняють поширювати його питання.
+Термінали на сайті не підключені до жодного кластера: команди розбирає JavaScript у браузері, а «кластер» існує в пам’яті вкладки. У CKA Practice завдання лежать у `cka/js/tasks.js`, `tasks-more.js`, `tasks-extra.js` і `tasks-cluster.js`; ядро симулятора в `kube.js`, DNS, Gateway API, kustomize, helm, apt і kubeadm в `addons.js`, а планувальник, PodDisruptionBudget, HPA, CRD і crictl у `workloads.js`, ConfigMap, Secret і проби в `config.js`, PV, StorageClass і sidecar у `storage.js`, типи сервісів, Ingress і `kubectl top` у `network.js`, підготовка ноди, `kubeadm init` і `join`, DaemonSet та CNI у `nodes.js`. Теми карти описані в `skills.js`, конспекти до них у `lessons.js` і `lessons-more.js` (розмітка пояснена на початку файлу). «Іспит» бере випадкову добірку на 120 хвилин: кожен розділ отримує час за своєю вагою, тож нові завдання його не подовжують. Прогрес зберігається лише в localStorage (`cka.solved`, `cka.map`). Умови мають бути власними: правила іспиту забороняють поширювати його питання.
 
 Новий проєкт = нова папка в корені (наприклад, `/payments/`) + картка на головній.
 

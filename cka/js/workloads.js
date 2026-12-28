@@ -48,7 +48,7 @@
     if (bound) Object.keys(bound).forEach((k) => { if (!out.has(k)) delete bound[k]; });
     return out;
   };
-  Cluster.prototype.nodeFor = function (p) { return p.spec.nodeName || (this.w.sched ? this.placement().get(`${p.metadata.namespace}/${p.metadata.name}`)?.node : null) || 'worker-1'; };
+  Cluster.prototype.nodeFor = function (p) { return p.spec.nodeName || (this.w.sched ? this.placement().get(`${p.metadata.namespace}/${p.metadata.name}`)?.node : null) || (this.w.objs['Node//worker-1'] ? 'worker-1' : this.raw('Node')[0]?.metadata.name); };
   Cluster.prototype.cpuUsed = function (name) { return cpuStr([...this.placement().values()].filter((x) => x.node === name).reduce((s, x) => s + (x.need || 0), 0)); };
 
   VERBS.taint = (cl, { pos }) => {
@@ -217,5 +217,5 @@
     return die('у симуляторі є crictl ps -a, crictl pods, crictl logs <id>');
   };
 
-  window.KubeSim.cpu = cpu;
+  Object.assign(window.KubeSim, { cpu, tolerates, fitsLabels });
 })();
