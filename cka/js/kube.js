@@ -99,12 +99,12 @@
         }));
       }
       if (kind === 'ReplicaSet') return [];
-      if (kind === 'EndpointSlice') return this.raw('Service', ns).map((s) => ({ apiVersion: 'discovery.k8s.io/v1', kind, metadata: { name: `${s.metadata.name}-${hash(s.metadata.name).slice(0, 5)}`, namespace: s.metadata.namespace, labels: { 'kubernetes.io/service-name': s.metadata.name } }, addressType: 'IPv4', ports: s.spec.ports.map((p) => ({ port: p.targetPort || p.port, protocol: p.protocol || 'TCP' })), endpoints: this.endpoints(s).map((p) => ({ addresses: [ipOf(p)], conditions: { ready: true }, targetRef: { kind: 'Pod', name: p.metadata.name } })) }));
+      if (kind === 'EndpointSlice') return this.raw('Service', ns).map((s) => ({ apiVersion: 'discovery.k8s.io/v1', kind, metadata: { name: `${s.metadata.name}-${hash(s.metadata.name).slice(0, 5)}`, namespace: s.metadata.namespace, labels: { 'kubernetes.io/service-name': s.metadata.name } }, addressType: 'IPv4', ports: s.spec.ports.map((p) => ({ port: this.targetPort(p, this.endpoints(s)[0]) ?? p.targetPort, protocol: p.protocol || 'TCP' })), endpoints: this.endpoints(s).map((p) => ({ addresses: [ipOf(p)], conditions: { ready: true }, targetRef: { kind: 'Pod', name: p.metadata.name } })) }));
       return this.raw(kind, ns);
     }
     scOf(pvc) {
       if (pvc.spec.storageClassName !== undefined && pvc.spec.storageClassName !== null) return pvc.spec.storageClassName;
-      return this.raw('StorageClass').find((s) => s.metadata.annotations?.['storageclass.kubernetes.io/is-default-class'] === 'true')?.metadata.name;
+      return this.raw('StorageClass').filter((s) => s.metadata.annotations?.['storageclass.kubernetes.io/is-default-class'] === 'true').pop()?.metadata.name; // з кількох типових береться найновіший
     }
     pvcBound(pvc) {
       const sc = this.w.objs[`StorageClass//${this.scOf(pvc)}`];
@@ -115,6 +115,32 @@
     endpoints(svc) {
       if (!svc.spec.selector) return [];
       return this.pods(svc.metadata.namespace).filter((p) => matches({ matchLabels: svc.spec.selector }, p.metadata.labels) && this.ready(p));
+    }
+    /* Порт пода, на який веде порт сервісу. Ім’я порту шукаємо в контейнерах; undefined, якщо такого немає. */
+    targetPort(sp, p) {
+      const t = sp.targetPort || sp.port;
+      return typeof t === 'number' ? t : (p?.spec.containers || []).flatMap((c) => c.ports || []).find((x) => x.name === t)?.containerPort;
+    }
+    /* world.apps каже, який порт насправді слухає образ. Для решти образів віримо маніфесту. */
+    listens(p, port) { const app = this.w.apps?.[p.spec.containers[0].image]; return port !== undefined && (!app || app.port === port); }
+    /* Чи під’єднається под до host:port. Повертає null або текст помилки. */
+    connect(from, host, port) {
+      const ns = from.metadata.namespace, ip = /^\d+(\.\d+){3}$/.test(host);
+      const [name, svcNs = ns] = host.split('.');
+      const s = ip ? this.raw('Service').find((x) => this.svcIP(x) === host) : this.w.objs[`Service/${svcNs}/${name}`];
+      const late = `nc: ${host} (${port}): Connection timed out`, refused = `nc: ${host} (${port}): Connection refused`;
+      if (!ip && (!s || this.lookup(host, ns).err)) return `nc: bad address '${host}'`;
+      let to, at = port;
+      if (s) {
+        const sp = s.spec.ports.find((x) => x.port === port), direct = s.spec.clusterIP === 'None';
+        if (!sp && !direct) return late;
+        to = this.endpoints(s)[0];
+        if (!to) return refused;
+        if (!direct) at = this.targetPort(sp, to);
+        if (at === undefined) return refused;
+      } else to = this.pods().find((x) => ipOf(x) === host);
+      if (!to || !this.allowed({ ns, labels: from.metadata.labels }, { ns: to.metadata.namespace, labels: to.metadata.labels }, at)) return late;
+      return this.listens(to, at) ? null : refused;
     }
     svcIP(s) { return s.spec.clusterIP || `10.96.14.${parseInt([...hash(s.metadata.namespace + '/' + s.metadata.name)].map((c) => c.charCodeAt(0)).join(''), 10) % 250 + 2}`; }
     badImage(spec) { return (spec.containers || []).find((c) => (this.w.badImages || []).includes(c.image)); }
@@ -154,7 +180,7 @@
         if (!c) continue;
         const pvc = this.w.objs[`PersistentVolumeClaim/${ns}/${c}`];
         if (!pvc) return ['Pending', `persistentvolumeclaim "${c}" not found`];
-        if (!this.w.objs[`StorageClass//${this.scOf(pvc)}`]) return ['Pending', 'pod has unbound immediate PersistentVolumeClaims'];
+        if (!this.pvcBound(pvc)) return ['Pending', 'pod has unbound immediate PersistentVolumeClaims'];
       }
       const bad = this.badImage(p.spec);
       if (bad) return ['ImagePullBackOff', `Failed to pull image "${bad.image}": manifest unknown`];
@@ -206,21 +232,27 @@
       const inv = (path, msg) => die(`The ${o.kind} "${name}" is invalid: ${path}: ${msg}`);
       if (!name) die('error: resource name may not be empty');
       if (!/^[a-z0-9]([-a-z0-9.:]*[a-z0-9])?$/.test(name)) inv('metadata.name', 'має складатися з малих латинських літер, цифр і дефісів');
-      const strict = (obj, allowed, path) => Object.keys(obj || {}).forEach((k) => { if (!allowed.includes(k)) die(`Error from server (BadRequest): ${o.kind} in version "${o.apiVersion.split('/').pop()}" cannot be handled: strict decoding error: unknown field "${path}.${k}"`); });
+      Object.entries(o.metadata.annotations || {}).forEach(([k, v]) => { if (typeof v !== 'string') die(`Error from server (BadRequest): ${o.kind} cannot be handled: json: cannot unmarshal ${typeof v} into Go struct field ObjectMeta.metadata.annotations of type string (візьми значення ${k} в лапки)`); });
+      const strict = (obj, allowed, path) => Object.keys(obj || {}).forEach((k) => { if (!allowed.includes(k)) die(`Error from server (BadRequest): ${o.kind} in version "${o.apiVersion.split('/').pop()}" cannot be handled: strict decoding error: unknown field "${path ? path + '.' : ''}${k}"`); });
       const arr = (v, path) => { if (v !== undefined && v !== null && !Array.isArray(v)) inv(path, 'має бути списком (елементи з дефіса «-»)'); };
       const checkPod = (spec, path) => {
         arr(spec?.containers, `${path}.containers`); arr(spec?.volumes, `${path}.volumes`);
         if (!spec?.containers?.length) inv(`${path}.containers`, 'Required value');
         const vols = (spec.volumes || []).map((v) => v?.name);
-        spec.containers.forEach((c, i) => {
-          if (!c?.name) inv(`${path}.containers[${i}].name`, 'Required value');
-          if (!c.image) inv(`${path}.containers[${i}].image`, 'Required value');
-          arr(c.volumeMounts, `${path}.containers[${i}].volumeMounts`);
+        arr(spec.initContainers, `${path}.initContainers`);
+        const names = [];
+        ['containers', 'initContainers'].forEach((list) => (spec[list] || []).forEach((c, i) => {
+          const at = `${path}.${list}[${i}]`;
+          if (!c?.name) inv(`${at}.name`, 'Required value');
+          if (names.includes(c.name)) inv(`${at}.name`, `Duplicate value: "${c.name}"`);
+          names.push(c.name);
+          if (!c.image) inv(`${at}.image`, 'Required value');
+          arr(c.volumeMounts, `${at}.volumeMounts`); arr(c.command, `${at}.command`); arr(c.args, `${at}.args`);
           (c.volumeMounts || []).forEach((m, j) => {
-            if (!vols.includes(m?.name)) inv(`${path}.containers[${i}].volumeMounts[${j}].name`, `Not found: "${m?.name}"`);
-            if (!m.mountPath) inv(`${path}.containers[${i}].volumeMounts[${j}].mountPath`, 'Required value');
+            if (!vols.includes(m?.name)) inv(`${at}.volumeMounts[${j}].name`, `Not found: "${m?.name}"`);
+            if (!m.mountPath) inv(`${at}.volumeMounts[${j}].mountPath`, 'Required value');
           });
-        });
+        }));
       };
       if (o.kind === 'Pod') checkPod(o.spec, 'spec');
       if (o.kind === 'Deployment') {
@@ -269,8 +301,12 @@
       const old = this.w.objs[k];
       const label = `${full(o.kind)}/${o.metadata.name}`;
       if (old && mode === 'create') die(`Error from server (AlreadyExists): ${plural(o.kind)}${group(o.kind) ? '.' + group(o.kind) : ''} "${o.metadata.name}" already exists`);
+      if (o.kind === 'PersistentVolumeClaim' && (o.spec.storageClassName ?? null) === null) { // клас вибирається один раз, під час створення
+        const sc = old ? old.spec.storageClassName : this.scOf(o);
+        if (sc !== undefined) o.spec.storageClassName = sc;
+      }
       if (old && JSON.stringify(old) === JSON.stringify(o)) return `${label} unchanged`;
-      if (old && ['Pod', 'PersistentVolumeClaim'].includes(o.kind) && JSON.stringify(old.spec) !== JSON.stringify(o.spec)) die(`The ${o.kind} "${o.metadata.name}" is invalid: spec: Forbidden: ${o.kind === 'Pod' ? 'pod updates may not change these fields' : 'spec is immutable after creation'}. Видали об’єкт і створи заново.`);
+      if (old && ['Pod', 'PersistentVolumeClaim'].includes(o.kind) && JSON.stringify(old.spec) !== JSON.stringify(o.spec) && !(o.kind === 'PersistentVolumeClaim' && this.canResize(old, o))) die(`The ${o.kind} "${o.metadata.name}" is invalid: spec: Forbidden: ${o.kind === 'Pod' ? 'pod updates may not change these fields' : 'spec is immutable after creation'}. Видали об’єкт і створи заново.`);
       if (old && /RoleBinding$/.test(o.kind) && JSON.stringify(old.roleRef) !== JSON.stringify(o.roleRef)) die(`The ${o.kind} "${o.metadata.name}" is invalid: roleRef: Invalid value: cannot change roleRef`);
       if (o.kind === 'Service' && old?.spec.clusterIP) {
         if (o.spec.clusterIP && o.spec.clusterIP !== old.spec.clusterIP) die(`The Service "${o.metadata.name}" is invalid: spec.clusterIPs[0]: Invalid value: "${o.spec.clusterIP}": may not change once set`);
@@ -299,6 +335,7 @@
     let rest = null;
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[0] === 'patch' && tokens[i] === '-p' ? '--patch' : tokens[i];
+      if (tokens[0] === 'logs' && t === '-f') continue; // тут це --follow, а не файл
       if (t === '--') { rest = tokens.slice(i + 1); break; }
       if (/^-[nofl]\S/.test(t) && !t.startsWith('--')) { flags[LONG[t[1]]] = [t.slice(2).replace(/^=/, '')]; continue; }
       const m = t.match(/^--?([A-Za-z][\w-]*)(?:=([\s\S]*))?$/);
@@ -323,6 +360,8 @@
       return steps.reduce((at, k) => at.flatMap((v) => (k === '*' ? Object.values(v ?? {}) : v?.[k] === undefined ? [] : [v[k]])), [root]).map(show).join(' ');
     });
   }
+
+  const sidecars = (p) => (p.spec.initContainers || []).filter((c) => c.restartPolicy === 'Always');
 
   function kubectl(cl, tokens, sh) {
     cl.observe?.();
@@ -556,7 +595,12 @@
       case 'logs': {
         const own = /^deploy\w*(\.apps)?\//.test(pos[1] || '') ? deployOf(pos[1]).spec.selector : null;
         const p = own ? cl.pods(ns).find((x) => matches(own, x.metadata.labels)) || die('error: no pods found') : !pos[1] && f('selector') ? cl.pods(ns).find(selector()) || die(`No resources found in ${ns} namespace.`) : must('Pod', (pos[1] || die('error: expected POD')).replace(/^pods?\//, ''));
+        const cs = [...p.spec.containers, ...sidecars(p)].map((c) => c.name), c = f('c') || f('container') || cs[0], prev = !!(f('previous') || f('p'));
+        if (!cs.includes(c)) die(`error: container ${c} is not valid for pod ${p.metadata.name} (є: ${cs.join(', ')})`);
         const [st, msg] = cl.podStatus(p);
+        const text = st === 'Running' ? cl.w.logs?.(cl, p, c, prev) : null;
+        if (typeof text === 'string') { const l = text.split('\n'); return (Number(f('tail')) >= 0 ? l.slice(l.length - Math.min(l.length, Number(f('tail')))) : l).join('\n'); }
+        if (prev && st === 'Running') die(`Error from server (BadRequest): previous terminated container "${c}" in pod "${p.metadata.name}" not found`);
         if (st === 'CrashLoopBackOff') return msg;
         return st === 'Running' ? `(под ${p.metadata.name} працює, у логах нічого цікавого)` : `Error from server (BadRequest): container "${p.spec.containers[0].name}" in pod "${p.metadata.name}" is waiting to start: ${msg}`;
       }
@@ -570,12 +614,8 @@
           const a = cmd.slice(1).filter((x, i, l) => !x.startsWith('-') && !/^-\w*w$/.test(l[i - 1] || ''));
           const [host, port] = [a[0], Number(a[1])];
           if (!host || !port) die('nc: формат: nc -zv -w 2 <service> <порт>');
-          const [svc, sns = p.metadata.namespace] = host.split('.');
-          const s = cl.w.objs[`Service/${sns}/${svc}`];
-          if (!s || cl.lookup(host, p.metadata.namespace).err) die(`nc: bad address '${host}'`);
-          const to = cl.pods(sns).find((x) => matches({ matchLabels: s.spec.selector }, x.metadata.labels));
-          const sp = s.spec.ports.find((x) => x.port === port);
-          if (!to || !sp || !cl.allowed({ ns: p.metadata.namespace, labels: p.metadata.labels }, { ns: sns, labels: to.metadata.labels }, sp.targetPort || port)) die(`nc: ${host} (${port}): Connection timed out`);
+          const err = cl.connect(p, host, port);
+          if (err) die(err);
           return `${host} (${port}) open`;
         }
         if (cmd[0] === 'nslookup') {
@@ -591,18 +631,16 @@
         return die('error: у симуляторі всередині пода працюють лише nc -zv <service> <порт>, nslookup <service>, env, printenv, cat і ls для змонтованих файлів');
       }
 
-      case 'top': case 'expose':
-        return die(`error: kubectl ${verb} цей симулятор ще не вміє, для завдань він не потрібен`);
       default:
         if (!VERBS[verb]) die(`error: unknown command "${verb}" for "kubectl"`);
-        return VERBS[verb](cl, { pos, f, ns, nsFlag, targets, must }, sh.shell);
+        return VERBS[verb](cl, { pos, f, ns, nsFlag, targets, must, emit, api }, sh.shell);
     }
   }
 
-  const ipOf = (p) => `10.244.1.${(hash(p.metadata.name).charCodeAt(0) * 7 + hash(p.metadata.name).charCodeAt(1)) % 250 + 2}`;
+  const ipOf = (p) => { const h = hash(`${p.metadata.namespace}/${p.metadata.name}`); return `10.244.1.${(h.charCodeAt(0) * 7 + h.charCodeAt(1) * 31 + h.charCodeAt(2)) % 250 + 2}`; };
   const ag = (c, o) => c.age(c.key(o.kind, o.metadata.namespace, o.metadata.name));
   const COLS = {
-    Pod: { head: ['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE'], row: (c, o) => { const s = c.podStatus(o)[0]; const n = o.spec.containers.length; return [o.metadata.name, `${c.ready(o) ? n : 0}/${n}`, s, s === 'CrashLoopBackOff' ? 14 : 0, o._age]; } },
+    Pod: { head: ['NAME', 'READY', 'STATUS', 'RESTARTS', 'AGE'], row: (c, o) => { const s = c.podStatus(o)[0]; const n = o.spec.containers.length + sidecars(o).length; return [o.metadata.name, `${c.ready(o) ? n : 0}/${n}`, s, s === 'CrashLoopBackOff' ? 14 : c.w.restarts?.[`${o.metadata.namespace}/${o.metadata.name}`] || 0, o._age]; } },
     Deployment: { head: ['NAME', 'READY', 'UP-TO-DATE', 'AVAILABLE', 'AGE'], row: (c, o) => { const n = o.spec.replicas ?? 1; const bad = c.badImage(o.spec.template.spec); const k = c.key('Deployment', o.metadata.namespace, o.metadata.name); const ok = !bad ? c.running(o) : c.w.revs[k].some((t) => !c.badImage(t.spec)) ? n : 0; return [o.metadata.name, `${ok}/${n}`, bad ? Math.min(1, n) : n, ok, c.w.born[k] ? c.age(k) : '14d']; } },
     Service: { head: ['NAME', 'TYPE', 'CLUSTER-IP', 'PORT(S)', 'SELECTOR'], row: (c, o) => [o.metadata.name, o.spec.type || 'ClusterIP', c.svcIP(o), o.spec.ports.map((p) => `${p.port}/${p.protocol || 'TCP'}`).join(','), labelStr(o.spec.selector)] },
     Node: { head: ['NAME', 'STATUS', 'ROLES', 'AGE', 'VERSION'], row: (c, o) => [o.metadata.name, (c.nodeReady(o.metadata.name) ? 'Ready' : 'NotReady') + (o.spec?.unschedulable ? ',SchedulingDisabled' : ''), o.metadata.labels?.['node-role.kubernetes.io/control-plane'] !== undefined ? 'control-plane' : '<none>', '14d', o.status?.nodeInfo?.kubeletVersion || 'v1.37.0'] },
@@ -630,7 +668,7 @@
       return L.join('\n');
     }
     if (o.kind === 'Pod') { L.push(`Status:       ${cl.podStatus(o)[0]}`, `Ready:        ${cl.ready(o) ? 'True' : 'False'}`); ev = cl.podEvents(o).map((e) => e.join('  ')).join('\n  ').replace(/(restarting failed container)$/, '$1 (дивись також kubectl logs)'); }
-    if (o.kind === 'Service') L.push(`IP:           ${cl.svcIP(o)}`, `Endpoints:    ${cl.endpoints(o).map((p) => `${ipOf(p)}:${o.spec.ports[0].targetPort || o.spec.ports[0].port}`).join(',') || '<none>'}`);
+    if (o.kind === 'Service') L.push(`IP:           ${cl.svcIP(o)}`, `Endpoints:    ${cl.endpoints(o).map((p) => `${ipOf(p)}:${cl.targetPort(o.spec.ports[0], p) ?? '?'}`).join(',') || '<none>'}`);
     L.push(...(DESCRIBE[o.kind]?.(cl, o) || []));
     if (o.kind === 'PersistentVolumeClaim') { const b = cl.pvcBound(o); L.push(`Status:       ${b ? 'Bound' : 'Pending'}`); if (!b) ev = cl.w.objs[`StorageClass//${cl.scOf(o)}`] ? 'Normal  WaitForFirstConsumer  waiting for first consumer to be created before binding' : `Warning  ProvisioningFailed  storageclass.storage.k8s.io "${cl.scOf(o)}" not found`; }
     const body = clone(o);
@@ -650,11 +688,13 @@
     '                   exec <pod> -- nc -zv <service> <порт> | nslookup <service>',
     '                   create configmap | secret generic … --from-literal=ключ=значення',
     '                   exec <pod> -- env | cat <файл> · get … -o jsonpath=… | base64 -d',
+    '                   expose · create ingress · annotate · top nodes|pods --sort-by=cpu',
+    '                   logs <pod> -c <контейнер> --previous',
     '                   autoscale · taint · explain · api-resources · create priorityclass',
     '  crictl ps -a · crictl logs <id> на ноді, коли kubectl мовчить',
     '  helm repo · search · show · install · upgrade · list · get · history · rollback · template',
     '  На нодах: apt-get · apt-cache madison · apt-mark · kubeadm upgrade',
-    '  curl http://<адреса>/<шлях> там, де є Gateway',
+    '  curl http://<адреса>/<шлях> там, де є Gateway чи Ingress, і http://<нода>:<nodePort>',
     '  Генерація YAML: k create deploy x --image=nginx --dry-run=client -o yaml > x.yaml',
     '  Також: | grep, | head, | tail, | wc -l, > файл, &&, Tab, ↑/↓, clear',
   ].join('\n');
@@ -877,12 +917,12 @@
     words() {
       const base = ['kubectl', 'ssh', 'exit', 'sudo', 'systemctl', 'journalctl', 'vim', 'cat', 'help', 'clear', 'get', 'describe', 'create', 'apply', 'delete', 'edit', 'scale', 'rollout', 'history', 'undo', 'status', 'restart', 'enable', 'start', 'set', 'image', 'resources', 'auth', 'can-i', 'exec', 'logs', 'run',
         'pods', 'nodes', 'deployment', 'service', 'namespace', 'serviceaccount', 'role', 'rolebinding', 'networkpolicy', 'pvc', 'storageclass', 'kubelet', '--dry-run=client', '--namespace', '--replicas=', '--image=', '--requests=', '--serviceaccount=', '--verb=', '--resource=', '--role=', '--show-labels', '--all-namespaces',
-        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', '--delete-emptydir-data', 'pdb', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', 'secret', 'generic', '--from-literal=', '--from-file=', 'base64', '--create-namespace', '--version', '--set'];
+        'helm', 'kubeadm', 'apt-get', 'apt-cache', 'apt-mark', 'madison', 'update', 'install', 'upgrade', 'unhold', 'hold', 'repo', 'template', 'rollback', 'drain', 'uncordon', 'cordon', 'patch', 'kustomize', 'mkdir', 'nslookup', 'curl', 'daemon-reload', 'configmap', 'endpointslices', 'gateway', 'gatewayclass', 'httproute', '--ignore-daemonsets', '--delete-emptydir-data', 'pdb', 'crictl', 'explain', 'autoscale', 'api-resources', 'priorityclass', 'hpa', 'crd', 'taint', 'expose', 'annotate', 'top', 'ingress', 'ingressclass', 'pv', '--sort-by=cpu', '--sort-by=memory', '--previous', '--type=NodePort', '--port=', '--target-port=', '--class=', '--rule=', '--overwrite', 'secret', 'generic', '--from-literal=', '--from-file=', 'base64', '--create-namespace', '--version', '--set'];
       const files = this.host === 'base' ? [] : Object.keys(this.files).flatMap((p) => [p, p.split('/').pop()]);
       const objs = this.host === this.w.ctx ? [...Object.values(this.w.objs), ...this.cl.pods()].map((o) => o.metadata.name) : [];
       return [...new Set([...base, ...Object.keys(this.w.hosts), ...files, ...objs])];
     }
   }
 
-  window.KubeSim = { Shell, Cluster, CmdError, KINDS, COLS, COMMANDS, VERBS, VALIDATE, DESCRIBE, CREATE, EXEC, parseArgs, namespaced, group, full, die, clone, table, hash, matches };
+  window.KubeSim = { Shell, Cluster, CmdError, KINDS, COLS, COMMANDS, VERBS, VALIDATE, DESCRIBE, CREATE, EXEC, parseArgs, namespaced, group, full, die, clone, table, hash, matches, ipOf };
 })();

@@ -37,7 +37,7 @@
   window.CKA_LIB = { ns, node, pod, svc, world };
   window.CKA_TASKS = [
     {
-      id: 'node', weight: 10, domain: 'Troubleshooting', title: 'Нода випала з кластера', host: 'lab-node', minutes: 8,
+      id: 'node', weight: 7, domain: 'Troubleshooting', title: 'Нода випала з кластера', host: 'lab-node', minutes: 8,
       text: [
         'Нода <code>worker-2</code> у стані <code>NotReady</code>.',
         'З’ясуй причину і поверни ноду в <code>Ready</code>. Зміни мають пережити перезавантаження ноди.',
@@ -68,7 +68,7 @@
       why: 'kubelet не стартував, бо <code>clientCAFile</code> вказував на неіснуючий файл. Крім того, служба була <code>disabled</code>: після перезавантаження нода знову випала б, тому потрібен <code>enable --now</code>.',
     },
     {
-      id: 'dns', weight: 10, domain: 'Troubleshooting', title: 'Сервіси загубили імена', host: 'lab-dns', minutes: 9,
+      id: 'dns', weight: 7, domain: 'Troubleshooting', title: 'Сервіси загубили імена', host: 'lab-dns', minutes: 9,
       text: [
         'Поди в namespace <code>shop</code> не можуть знайти одне одного за іменем: <code>nslookup orders</code> з пода <code>client</code> не працює.',
         'Полагодь DNS кластера, щоб знаходились і внутрішні сервіси, і зовнішні адреси, наприклад <code>kubernetes.io</code>.',
@@ -230,7 +230,7 @@
       why: 'Тег <code>1.29</code> треба взяти в лапки: без них YAML бачить число, а Kustomize чекає рядок. У <code>replicas</code> пишемо ім’я з бази, без префікса. І застосовуємо саме через <code>-k</code>: <code>apply -f</code> не вміє збирати оверлей.',
     },
     {
-      id: 'netpol', weight: 10, domain: 'Services & Networking', title: 'Закрий базу від зайвих', host: 'lab-net', minutes: 8,
+      id: 'netpol', weight: 6, domain: 'Services & Networking', title: 'Закрий базу від зайвих', host: 'lab-net', minutes: 8,
       text: [
         'У namespace <code>store</code> до бази даних зараз може під’єднатися будь-хто.',
         'Створи NetworkPolicy <code>db-guard</code>, яка дозволяє вхідний трафік до подів <code>app=db</code> лише від подів <code>app=api</code> з цього ж namespace і лише на TCP-порт <code>5432</code>.',
@@ -261,7 +261,7 @@
       why: 'Щойно под вибрано політикою з <code>Ingress</code>, усе, що не дозволено явно, заборонене. <code>from</code> і <code>ports</code> мають бути в одному елементі списку: якщо розбити їх на два, вийде «від api на будь-який порт» або «від будь-кого на 5432».',
     },
     {
-      id: 'gateway', weight: 10, domain: 'Services & Networking', title: 'Вхід через Gateway API', host: 'lab-gate', minutes: 10,
+      id: 'gateway', weight: 5, domain: 'Services & Networking', title: 'Вхід через Gateway API', host: 'lab-gate', minutes: 10,
       text: [
         'У namespace <code>market</code> працюють сервіси <code>web</code>, <code>web-next</code> (порт <code>80</code>) та <code>api</code> (порт <code>8080</code>). GatewayClass <code>lab-gw</code> уже є.',
         '1. Створи Gateway <code>front</code> зі слухачем HTTP на порту <code>80</code> для хоста <code>market.lab.example</code>.',
@@ -321,7 +321,7 @@
       why: 'У тегу образу переплутали цифри: <code>1.92</code>. Старі поди продовжували працювати, бо RollingUpdate не прибирає їх, доки не піднімуться нові. Відкочуватись треба на початку: після інших змін «попередньою» версією стане вже не та, що потрібна.',
     },
     {
-      id: 'storage', weight: 10, domain: 'Storage', title: 'Том для журналу', host: 'lab-data', minutes: 7,
+      id: 'storage', weight: 3, domain: 'Storage', title: 'Том для журналу', host: 'lab-data', minutes: 7,
       text: [
         'У namespace <code>logs</code>:',
         '1. Створи PVC <code>journal</code> на <code>2Gi</code> з режимом <code>ReadWriteOnce</code> і StorageClass <code>fast-ssd</code>.',

@@ -169,8 +169,8 @@
 
   const CONTAINER = ['name', 'image', 'command', 'args', 'workingDir', 'ports', 'env', 'envFrom', 'resources', 'volumeMounts', 'volumeDevices', 'livenessProbe', 'readinessProbe', 'startupProbe', 'lifecycle', 'terminationMessagePath', 'terminationMessagePolicy', 'imagePullPolicy', 'securityContext', 'stdin', 'stdinOnce', 'tty', 'resizePolicy', 'restartPolicy'];
   function podSpec(spec, path, { inv, strict, arr }) {
-    spec.containers.forEach((c, i) => {
-      const at = `${path}.containers[${i}]`;
+    ['containers', 'initContainers'].forEach((list) => (spec[list] || []).forEach((c, i) => {
+      const at = `${path}.${list}[${i}]`;
       strict(c, CONTAINER, at);
       ['env', 'envFrom', 'ports'].forEach((k) => arr(c[k], `${at}.${k}`));
       (c.env || []).forEach((e, j) => {
@@ -195,7 +195,7 @@
         ['initialDelaySeconds', 'periodSeconds', 'timeoutSeconds', 'successThreshold', 'failureThreshold'].forEach((n) => { if (p[n] !== undefined && !(Number.isInteger(p[n]) && p[n] >= 0)) inv(`${p1}.${n}`, 'must be greater than or equal to 0'); });
         if (k !== 'readinessProbe' && (p.successThreshold ?? 1) !== 1) inv(`${p1}.successThreshold`, 'must be 1');
       });
-    });
+    }));
     (spec.volumes || []).forEach((v, i) => {
       strict(v?.secret, ['secretName', 'items', 'defaultMode', 'optional'], `${path}.volumes[${i}].secret`);
       strict(v?.configMap, ['name', 'items', 'defaultMode', 'optional'], `${path}.volumes[${i}].configMap`);

@@ -141,9 +141,14 @@
     for (let i = 0; i < a.length; i++) { if (VAL.includes(a[i])) { opt[a[i]] = a[i + 1]; i++; } else if (a[i].startsWith('-')) opt[a[i]] = true; else url = a[i]; }
     const m = (url || die('curl: (2) no URL specified')).match(/^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?(\/[^?#]*)?/) || die('curl: (3) URL rejected');
     const [, scheme = 'http', host, port = scheme === 'https' ? 443 : 80, path = '/'] = m;
+    const name = String(opt['-H'] || opt['--header'] || '').match(/^host:\s*(\S+)/i)?.[1] || host;
+    const fmt = opt['-w'] || opt['--write-out'];
+    const head = (status) => (Object.keys(opt).some((x) => /^-\w*[iI]$/.test(x)) ? `HTTP/1.1 ${status}\n\n` : '');
+    const reply = (status, body) => head(status) + (opt['-o'] || opt['--output'] ? '' : body) + (fmt ? String(fmt).replace('%{http_code}', status).replace(/\\n/g, '\n') : '');
+    const direct = sh.host === sh.w.ctx && sh.cl.http?.({ scheme, host, port: Number(port), path, name, insecure: Object.keys(opt).some((x) => /^-\w*k|^--insecure$/.test(x)) });
+    if (direct) return reply(direct.status, direct.body);
     const known = sh.host === sh.w.ctx ? sh.w.sites || [] : [];
     if (!known.includes(host) && host !== '172.18.0.40') die(`curl: (6) Could not resolve host: ${host}`);
-    const name = String(opt['-H'] || opt['--header'] || '').match(/^host:\s*(\S+)/i)?.[1] || host;
     const r = sh.cl.route(name, path, Number(port));
     if (!r.status) die(`curl: (7) Failed to connect to ${host} port ${port}: Connection refused`);
     let body = r.status === 404 ? '404: жоден HTTPRoute не підходить' : '500: у правила немає робочих backendRefs';
@@ -153,9 +158,7 @@
       const b = r.backends.find((x) => (at -= x.weight) < 0) || r.backends[0];
       if (b.ok) body = `Відповідь від сервісу ${b.name}:${b.port} (шлях ${path})`; else { r.status = 500; body = `500: немає сервісу ${b.name}:${b.port}`; }
     }
-    const fmt = opt['-w'] || opt['--write-out'];
-    const head = Object.keys(opt).some((x) => /^-\w*[iI]$/.test(x)) ? `HTTP/1.1 ${r.status}\n\n` : '';
-    return head + (opt['-o'] || opt['--output'] ? '' : body) + (fmt ? String(fmt).replace('%{http_code}', r.status).replace(/\\n/g, '\n') : '');
+    return reply(r.status, body);
   };
 
   // ---------- patch, drain ----------

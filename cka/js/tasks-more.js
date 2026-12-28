@@ -91,7 +91,7 @@
       why: '<code>drain</code> не видаляє поди напряму, а просить їх виселити, і PodDisruptionBudget може відмовити. Коли реплік рівно стільки, скільки вимагає <code>minAvailable</code>, дозволених виселень нуль, і <code>drain</code> чекатиме без кінця. Третя репліка дає запас. <code>--disable-eviction</code> і ручне видалення подів обходять бюджет, тому сервіс міг би просісти. Після ремонту ноду повертає <code>k uncordon worker-1</code>.',
     },
     {
-      after: 'dns', id: 'apiserver', weight: 10, domain: 'Troubleshooting', title: 'API-сервер мовчить', host: 'lab-api', minutes: 10,
+      after: 'dns', id: 'apiserver', weight: 7, domain: 'Troubleshooting', title: 'API-сервер мовчить', host: 'lab-api', minutes: 10,
       text: [
         'Після ручних змін на control plane ноді <code>cp-1</code> перестав працювати API-сервер: будь-яка команда kubectl на <code>lab-api</code> дає <code>connection refused</code>.',
         'Знайди причини і поверни API-сервер до роботи. Решту його параметрів не змінюй.',
@@ -290,5 +290,8 @@
       why: 'Коли місця немає, планувальник шукає ноду, де можна прибрати поди з нижчим пріоритетом. Частина <code>reports</code> тепер чекає у <code>Pending</code>, і це очікувано. <code>globalDefault: true</code> тут був би помилкою: пріоритет отримали б усі нові поди без власного класу.',
     },
   ];
-  add.forEach(({ after, ...t }) => window.CKA_TASKS.splice(window.CKA_TASKS.findIndex((x) => x.id === after) + 1, 0, t));
+  /* Вставляє кожне завдання одразу після завдання after. */
+  const insert = (list) => list.forEach(({ after, ...t }) => window.CKA_TASKS.splice(window.CKA_TASKS.findIndex((x) => x.id === after) + 1, 0, t));
+  insert(add);
+  Object.assign(window.CKA_LIB, { deploy, withCpu, add: insert }); // для tasks-extra.js
 })();
