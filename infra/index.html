@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Infra Engineer: карта підготовки</title>
+  <meta name="description" content="Карта тем для ролі інфраструктурного інженера, конспекти й завдання з Terraform у симуляторі.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a class="nav-home" href="../"><img src="../assets/favicon.svg" alt=""> <span class="crumb-home">Головна</span><span class="crumb">Infra Engineer</span></a>
+    </nav>
+    <header class="map-head">
+      <h1>Шлях до інфраструктурного інженера</h1>
+      <p class="lead">Вісім напрямів ролі на одній карті. Terraform уже готовий: конспекти й завдання в терміналі. Kubernetes закриває <a href="../cka/">підготовка до CKA</a>, решту додаємо по черзі.</p>
+      <div class="modes">
+        <a class="btn btn-primary" href="lab.html">Завдання з Terraform</a>
+        <a class="btn" href="learn.html">Конспекти</a>
+      </div>
+    </header>
+    <div class="map-main">
+      <div class="map-tree"><svg id="tree" viewBox="-350 -350 700 700" role="group" aria-label="Карта тем"></svg>
+        <div class="legend"><span class="l0">ще не вчив</span><span class="l1">вчу</span><span class="l2">вмію</span></div>
+      </div>
+      <aside class="map-side" id="side" aria-live="polite"></aside>
+    </div>
+    <section class="section">
+      <div class="section-head"><h2>Завдання з Terraform</h2><span id="count"></span></div>
+      <ol class="tasks" id="tasks"></ol>
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>Усі теми</h2><button class="link" id="reset" type="button">Скинути позначки</button></div>
+      <div class="domains" id="domains"></div>
+    </section>
+    <p class="fine">Перелік тем складено за типовими вимогами до ролі, а не за конкретною вакансією. Завдання йдуть у спрощеному симуляторі з ресурсами, схожими на AWS: справжнього акаунту він не торкається й частини можливостей Terraform не має. Прогрес зберігається лише в цьому браузері. Сайт не пов’язаний із HashiCorp чи AWS.</p>
+    <footer class="footer"><a href="../">← На головну</a><a href="learn.html">Усі конспекти</a><a href="https://developer.hashicorp.com/terraform" target="_blank" rel="noopener noreferrer">Документація Terraform</a></footer>
+  </div>
+  <script src="js/hcl.js"></script>
+  <script src="js/tf.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/topics.js"></script>
+  <script src="js/progress.js"></script>
+  <script src="js/map.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Завдання: Infra Engineer</title>
+  <meta name="description" content="Завдання з Terraform у симуляторі термінала.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="lab">
+    <header class="top">
+      <a class="nav-home" href="./"><img src="../assets/favicon.svg" alt=""> Infra Engineer</a>
+      <a class="btn" href="./">До карти</a>
+    </header>
+    <main class="panes">
+      <section class="brief">
+        <nav class="tabs" id="tabs" aria-label="Завдання"></nav>
+        <div class="meta" id="tMeta"></div>
+        <h1 id="tTitle"></h1>
+        <div id="tText"></div>
+        <div class="tools">
+          <button class="btn btn-primary" id="bCheck" type="button">Перевірити</button>
+          <button class="btn" id="bHint" type="button">Підказка</button>
+          <button class="btn" id="bSol" type="button">Розв’язок</button>
+          <a class="btn" id="bLearn" target="_blank" rel="noopener">Конспект теми</a>
+          <button class="btn" id="bReset" type="button">Почати завдання заново</button>
+        </div>
+        <ul class="checks" id="checks" aria-live="polite"></ul>
+        <div class="hint" id="hint" hidden></div>
+        <div class="sol" id="sol" hidden><div id="solWhy"></div><pre id="solCode" tabindex="0"></pre></div>
+      </section>
+      <section class="term">
+        <div class="out" id="out" aria-live="polite"></div>
+        <form class="in" id="form" autocomplete="off">
+          <label for="cmd" id="prompt"></label>
+          <input id="cmd" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="впиши команду або help">
+        </form>
+        <div class="editor" id="editor" hidden>
+          <div class="ed-bar"><span id="edTitle"></span><button class="btn" id="edCancel" type="button">Скасувати (Esc)</button><button class="btn btn-primary" id="edSave" type="button">Зберегти (Ctrl+S)</button></div>
+          <textarea id="edText" spellcheck="false" autocapitalize="off" aria-label="Редактор файлу"></textarea>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="js/hcl.js"></script>
+  <script src="js/tf.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/topics.js"></script>
+  <script src="js/progress.js"></script>
+  <script src="js/lab.js"></script>
+</body>
+</html>
